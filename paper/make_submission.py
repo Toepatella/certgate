@@ -1,36 +1,55 @@
-"""Build the Discover Computing (Springer Nature) submission package.
+"""Build the manuscript package from paper/draft.md.
 
 Reads the canonical manuscript source: paper/draft.md (pandoc markdown, with
-citations as [@key]) and paper/references.bib. Emits a complete sn-jnl LaTeX
-project under paper/build/out/sn/, compiled to
-paper/build/out/CertGate_DiscoverComputing.pdf plus a Snapp figures zip.
+citations as [@key]) and paper/references.bib. Emits a plain article-class
+LaTeX project under paper/build/out/tex/ (main.tex, si.tex, compact.tex,
+references.bib, figs/) and compiles it to, under paper/build/out/:
+
+  CertGate_manuscript.pdf  the submission typescript
+  CertGate_SI.pdf          the Supplementary Information, a separate file
+  CertGate_compact.pdf     a 10 pt reading copy of both, not for submission
+  CertGate_figures.zip     every figure as a separate file (Fig1.pdf, ...)
+
+The layout is one profile, held in the three templates below, and it names no
+venue: 12 pt, double spacing, line numbers, numbered sections, a structured
+abstract with keywords, numbered references in square brackets in order of
+first citation (natbib with unsrtnat), each back-matter statement under its
+own heading, and the declaration on AI use directly before the references.
+The class and the bibliography style are stock LaTeX, so nothing is
+vendored. A journal with other rules means editing the templates and the
+DECLARATIONS list, nothing else.
 
 draft.md stays untouched. This script only performs, mechanically, the
-relocations the journal's format requires:
+relocations a typescript requires:
 
+  - HTML comments (<!-- ... -->) are editorial markers; they are stripped
+    before conversion and never reach a PDF
   - figures and tables move from their end-of-draft caption sections to
-    their first in-text callout
-  - manual heading numbers are stripped, so LaTeX renumbers identically
-  - back-matter sections become \\bmhead declarations
-  - the References placeholder is replaced by bibtex over
-    sn-vancouver-num.bst
+    their first in-text callout, wherever that is
+  - manual numbers on the top-level headings are stripped, so LaTeX
+    renumbers identically
+  - the back-matter sections are emitted in the order of DECLARATIONS
+  - the References placeholder is replaced by bibtex over unsrtnat.bst
 
 Float numbers are forced to the draft's own via \\setcounter before every
-caption. The prose cites those numbers textually ("Table 4", "Figure 2,
-centre"), so LaTeX must not renumber them.
+caption. The prose cites those numbers textually ("Table 2", "Figure 4a"), so LaTeX must not renumber them. Supplementary floats carry
+hand-set labels (Table S1, Figure S1) and stay where the supplement puts
+them. A float called out but not captioned, or captioned but never called
+out, stops the build.
 
-Figure 1 is the pipeline schematic, compiled from figures-src/pipeline.tex.
-The frozen-constants register lives in the Supplementary Information as
-Table S1.
+Figure 1 is the procedure schematic, compiled from figures-src/pipeline.tex.
+The other figures are drawn by figures-src/render_figures.py.
 
 Requires pandoc and a MiKTeX/TeX Live pdflatex + bibtex on PATH.
 Usage: python paper/make_submission.py [--no-compile] [--strict]
                                        [--max-overfull-main N]
                                        [--max-overfull-si N]
 
---strict is the release gate: an author blank ([[TBC:...]]), a missing
-declaration section, a missing figure source or an Overfull count over the
-given budget each become a hard failure instead of a printed warning.
+--strict is the release gate: an author blank ([[TBC:...]]) or note, a missing
+declaration section, an unresolved citation or an
+Overfull count over the given budget each become a failure instead of a
+printed warning. The build still runs to the end, so that every failure is
+listed, and then exits non-zero.
 """
 
 import argparse
@@ -43,83 +62,62 @@ from pathlib import Path
 
 PAPER = Path(__file__).resolve().parent
 ROOT = PAPER.parent
-SN = PAPER / "build" / "sn"
 OUT = PAPER / "build" / "out"
-BUILD = OUT / "sn"
-EXPERIMENTS = ROOT / "experiments"
-FIGSRC = EXPERIMENTS / "out"
-PDF_NAME = "CertGate_DiscoverComputing.pdf"
+BUILD = OUT / "tex"
+PDF_NAME = "CertGate_manuscript.pdf"
+SI_PDF_NAME = "CertGate_SI.pdf"
+COMPACT_PDF_NAME = "CertGate_compact.pdf"
 
-# The canonical figure -> artifact map (also documented in README.md).
-# Figure 1 is the pipeline schematic, compiled from figures-src/pipeline.tex.
-# Figures 2-5 are experiment artifacts; 3 is derived read-only from the
-# released eICU diagnostics. E6_reliability.png stays supplementary-only with
-# no number, and the two eICU orphans are the SI figures S1/S2.
-#
-# A bare filename lives in experiments/out/. A value with a directory part is
-# a path relative to experiments/, which is how the post-hoc sidecar
-# directories (out-e9b-positives/ and friends) contribute a figure without
-# anything being copied into the frozen out/ tree. Files are copied into the
-# build and named in the Snapp zip by basename either way.
-FIGURE_MAP = {
-    1: "pipeline.pdf",
-    2: "EICU_pooled.png",
-    3: "EICU_abstention_drivers.png",   # rendered by experiments/fig_eicu_abstention_drivers.py
-    4: "E8_suite.png",
-    5: "E9_frontiers.png",
-}
-# Print width per figure, as a fraction of \textwidth. A single-panel figure
-# does not earn a full page width.
-FIG_WIDTHS = {1: 0.8, 2: 0.9, 3: 0.96, 4: 0.96, 5: 0.8}
-SI_FIGURE_MAP = {
-    "S1": "EICU_reliability_panel.png",
-    "S2": "EICU_per_site.png",
-    "S3": "E1_validity.png",
-    "S4": "E3_concept_shift.png",
-    "S5": "E5_explain.png",
-    "S6": "E7_comparator.png",
-    "S7": "E4_site_sweep.png",
-    "S8": "E6_fairness.png",
-    "S9": "E2_label_shift.png",
-    "S10": "out-e9b-positives/E9b_fnr_positives.png",   # experiments/run_e9b_positives.py
-}
+# The canonical figure map (also documented in README.md). Figure 1 is the
+# procedure schematic, compiled from figures-src/pipeline.tex. Every other
+# figure is drawn at print size by figures-src/render_figures.py from the
+# released data files, which it reads and never writes; it stops if a value
+# the paper quotes does not match. The supplementary figures are numbered in
+# order of first mention in the main text.
+FIGURE_MAP = {1: "pipeline.pdf", 2: "Fig2.pdf", 3: "Fig3.pdf", 4: "Fig4.pdf"}
+SI_FIGURE_MAP = {f"S{i}": f"FigS{i}.pdf" for i in range(1, 6)}
 
 
-def figure_source(name: str) -> Path:
-    """Where a FIGURE_MAP / SI_FIGURE_MAP value lives on disk."""
-    return (EXPERIMENTS / name) if "/" in name else (FIGSRC / name)
-
-
-# Back-matter sections in the order the journal's end-matter renders them.
-# Acknowledgements stays outside the Declarations block. Every '# ' heading
-# after the Supplementary Information that is not one of BACK_MATTER_OTHER
-# must appear here -- main() refuses to build otherwise, because a heading
-# missing from this list used to vanish from the PDF without a word.
+# The back-matter sections, in the order the draft has them and the PDF
+# prints them: every '# ' heading after the Supplementary Information except
+# the BACK_MATTER_OTHER blocks. The declaration on AI use comes last, so it
+# sits directly before the references. main() refuses to build when the
+# draft has a heading that is not listed here, because a heading missing
+# from this list used to vanish from the PDF without a word.
 DECLARATIONS = [
+    "CRediT authorship contribution statement",
+    "Declaration of competing interest",
+    "Funding",
+    "Ethics statement",
+    "Registration",
+    "Patient and public involvement",
     "Data availability",
     "Code availability",
-    "Funding",
-    "Author contributions",
-    "Ethics approval and consent to participate",
-    "Consent for publication",
-    "Clinical trial number",
-    "Use of AI tools",
-    "Competing interests",
+    "Acknowledgements",
+    "Declaration of generative AI and AI-assisted technologies in the "
+    "manuscript preparation process",
 ]
-BACK_MATTER_OTHER = {"Acknowledgements", "Figures", "Tables", "References"}
+BACK_MATTER_OTHER = {"Figures", "Tables", "References"}
 
 # An SI table with more than this many pipes on its header row (i.e. more
 # than six columns) is set \footnotesize; the rest keep the body size.
 SI_WIDE_TABLE_PIPES = 7
-# SI tables that do not fit the 372pt sn-jnl text width even at
-# \footnotesize are set landscape (rotating's sidewaystable, 553pt of line).
-# Table S5 has nine columns holding four confusion counts apiece. The float
-# carries its own caption so the two never separate across a page turn.
-SI_SIDEWAYS_TABLES = {"S5"}
+# SI tables too wide for the page even at \footnotesize are set landscape
+# (rotating's sidewaystable). Table S7 has nine columns, one of them holding
+# four confusion counts. The float carries its own caption so the two never
+# separate across a page turn.
+SI_SIDEWAYS_TABLES = {"S7"}
 
 # Above this many data rows a table will not float on one page, so it is
-# emitted as a page-breaking longtable instead. Table 5 is the case in point.
-LONGTABLE_ROWS = 18
+# emitted as a page-breaking longtable instead. Table 3 has 20 and fits.
+LONGTABLE_ROWS = 20
+
+# The unnumbered two-column table the Introduction ends with. Its label
+# column is narrow, so the 1:1 column widths pandoc would take from the
+# draft's separator row are replaced by 1:3.
+BOX_TABLE_TITLE = "**Statement of Significance**"
+BOX_TABLE_RULE = "|---|---|"
+BOX_TABLE_RULE_SET = "|------|------------------|"
 
 
 def pandoc(md: str) -> str:
@@ -135,16 +133,39 @@ def pandoc(md: str) -> str:
     return r.stdout.decode("utf-8").replace("\r\n", "\n").strip()
 
 
+def strip_comments(md: str) -> str:
+    """Drop the draft's editorial markers, <!-- ... -->, and the blank before.
+
+    They tag where a disclosure lives or leave a note for the author. None
+    may reach a PDF.
+    """
+    return re.sub(r"[ \t]*<!--.*?-->", "", md, flags=re.S)
+
+
+def breakable_paths(tex: str) -> str:
+    """Let a file path set in \\texttt break after '/', '_' or an inner '-'.
+
+    TeX never breaks typewriter text on its own, so a long path in a narrow
+    table column runs into the next one.
+    """
+    def soften(m):
+        return "\\texttt{%s}" % re.sub(
+            r"(/|\\_|(?<=[A-Za-z0-9])-(?=[A-Za-z0-9]))(?!\\allowbreak)",
+            lambda b: b.group(1) + "\\allowbreak ", m.group(1))
+    return re.sub(r"\\texttt\{([^{}]*)\}", soften, tex)
+
+
 def strip_heading_numbers(md: str) -> str:
     """Strip manual heading numbers: '# 1 Introduction' -> '# Introduction'.
 
-    Also '## A.1 X' -> '## X'. LaTeX renumbers in the same order, so textual
-    cross references ('Section 3.3', 'Appendix A.1(iii)') stay correct.
+    Only the top-level headings carry one. LaTeX renumbers in the same
+    order. The draft cites sections by name ("Methods, under the betting
+    test"), never by number.
     """
     out = []
     for line in md.splitlines():
-        m = re.match(r"^(#{1,3})\s+(?:\d+(?:\.\d+)*|A\.\d+)\s+(.*)$", line)
-        out.append(f"{m.group(1)} {m.group(2)}" if m else line)
+        m = re.match(r"^#\s+\d+\s+(.*)$", line)
+        out.append(f"# {m.group(1)}" if m else line)
     return "\n".join(out)
 
 
@@ -184,9 +205,9 @@ def parse_float_blocks(section_md: str, kind: str):
 
 
 def caption_latex(caption_md: str, kind: str, number: int) -> str:
-    """Turn '**Table 5. Title.** Legend...' into caption-body LaTeX.
+    """Turn '**Table 2. Title.** Legend...' into caption-body LaTeX.
 
-    The 'Table 5.' label is dropped. LaTeX re-adds it from the forced counter.
+    The 'Table 2.' label is dropped. LaTeX re-adds it from the forced counter.
     """
     m = re.match(rf"\*\*{kind} {number}\.\s*(.*?)\*\*\s*(.*)$",
                  caption_md, re.S)
@@ -251,11 +272,17 @@ def longtable_to_tabular(lt: str) -> str:
 
 
 def table_float(number: int, block_md: str) -> str:
-    """One '# Tables' block -> a LaTeX float (or longtable group)."""
+    """One '# Tables' block -> a LaTeX float (or longtable group).
+
+    The first paragraph is the caption. Paragraphs after the table are its
+    footnotes; they are set inside the float, flush left.
+    """
     paras = block_md.split("\n\n")
     caption = caption_latex(paras[0], "Table", number)
     segments = paras[1:]
-    n_rows = sum(p.count("\n") for p in segments if p.lstrip().startswith("|"))
+    # a pipe table is a header line, a rule line and one line per data row
+    n_rows = sum(p.count("\n") - 1 for p in segments
+                 if p.lstrip().startswith("|"))
     size = "\\small" if max(p.count("|") for p in segments
                             if p.lstrip().startswith("|")) <= 7 \
         else "\\footnotesize"
@@ -288,9 +315,11 @@ def table_float(number: int, block_md: str) -> str:
         if seg.lstrip().startswith("|"):
             parts.append(longtable_to_tabular(pandoc(seg)))
         else:
-            parts.append(pandoc(seg))
+            parts.append("\\par\\smallskip{\\raggedright\\footnotesize "
+                         + pandoc(seg) + "\\par}")
     return ("\\begin{table}[!htbp]\n"
             "\\setcounter{table}{%d}\n"
+            "\\setlength{\\belowcaptionskip}{6pt}"
             "\\caption{%s}\\label{tab:%d}\n"
             "\\centering %s\n%s\n"
             "\\end{table}" % (number - 1, caption, number, size,
@@ -302,25 +331,27 @@ def figure_float(number: int, block_md: str) -> str:
     return ("\\begin{figure}[!htbp]\n"
             "\\setcounter{figure}{%d}\n"
             "\\centering\n"
-            "\\includegraphics[width=%.2f\\textwidth]{figs/%s}\n"
+            "\\includegraphics%s{figs/%s}\n"
             "\\caption{%s}\\label{fig:%d}\n"
-            "\\end{figure}" % (number - 1, FIG_WIDTHS[number],
-                               Path(FIGURE_MAP[number]).name, caption,
-                               number))
+            "\\end{figure}"
+            % (number - 1, "[width=0.85\\textwidth]" if number == 1 else "",
+               FIGURE_MAP[number], caption, number))
 
 
 SI_TABLE_CAPTION = re.compile(r"^\*\*Table (S\d{1,2})\.\s*(.*?)\*\*\s*(.*)$",
                               re.S)
+SI_FIGURE_CAPTION = re.compile(r"^\*\*Figure (S\d{1,2})\.\s*(.*?)\*\*\s*(.*)$",
+                               re.S)
 
 
 def si_table_latex(table_md: str, tag, caption_md) -> str:
     """One SI pipe-table paragraph -> a sized, unwrapped table.
 
-    pandoc wraps each longtable in {\\def\\LTcaptype{none} ...}, which trips
-    sn-jnl with "No counter 'none' defined". The SI tables carry no \\caption,
-    so that guard protects nothing here and extract_longtable drops it. Wide
-    tables are set \\footnotesize inside a group; a bare '{' would be escaped
-    by the later pandoc pass, hence \\begingroup.
+    pandoc wraps each longtable in {\\def\\LTcaptype{none} ...}. The SI
+    tables carry no \\caption, so that guard protects nothing here and
+    extract_longtable drops it. Wide tables are set \\footnotesize inside a
+    group; a bare '{' would be escaped by the later pandoc pass, hence
+    \\begingroup.
 
     A table in SI_SIDEWAYS_TABLES becomes a landscape float instead, with its
     caption paragraph (hand-set label, never \\caption) placed above the
@@ -346,46 +377,72 @@ def si_table_latex(table_md: str, tag, caption_md) -> str:
     return "\n".join(lines)
 
 
-def anchor_paragraph(paras, kind: str, number: int, start: int) -> int:
-    """Index of the paragraph carrying the first strict '<Kind> N' callout.
+def callouts(text: str, kind: str, supplementary: bool = False):
+    """The floats of one kind that the text calls out, in order of first call.
 
-    Searches at or after start. Plural sweeps like 'Figures 1--7' are ignored
-    on purpose -- they are reproducibility statements, not callouts.
+    Only the singular form counts ('Table 2', 'Figure S1'). Plural sweeps
+    such as 'Tables S4, S7 and S8' are lists, not callouts, and a caption's
+    own leading label is not a callout either.
     """
-    pat = re.compile(rf"\b{kind} {number}\b")
-    for i in range(start, len(paras)):
-        if pat.search(paras[i]):
+    text = re.sub(r"(?m)^\*\*(?:Figure|Table) S?\d+\.", "", text)
+    number = r"S\d+" if supplementary else r"\d+"
+    return list(dict.fromkeys(re.findall(rf"\b{kind} ({number})(?!\d)", text)))
+
+
+def check_floats(kind: str, called, captioned):
+    """Every called float has a caption and every caption a callout."""
+    called, captioned = set(called), set(captioned)
+    if called - captioned:
+        raise SystemExit(f"[make_submission] {kind}(s) called out in the "
+                         f"text but not captioned: {sorted(called - captioned)}")
+    if captioned - called:
+        raise SystemExit(f"[make_submission] {kind}(s) captioned but never "
+                         f"called out: {sorted(captioned - called)}")
+
+
+def anchor_paragraph(paras, kind: str, number: int) -> int:
+    """Index of the paragraph carrying the first '<Kind> N' callout.
+
+    The search covers the whole body, so a float first called out in Methods
+    is placed there. No digit may follow the number, so 'Table 1' does not
+    match 'Table 10' while 'Figure 4a' does match Figure 4, and 'Table S1' never matches because of the S.
+    """
+    pat = re.compile(rf"\b{kind} {number}(?!\d)")
+    for i, p in enumerate(paras):
+        if pat.search(p):
             return i
-    raise ValueError(f"no callout found for {kind} {number}")
+    raise SystemExit(f"[make_submission] no callout found for {kind} {number}")
+
+
+def continue_after_display(tex: str) -> str:
+    """No paragraph indent where a sentence goes on after a formula."""
+    return re.sub(r"(\\\]\n\n)(?=[a-z])", r"\1\\noindent ", tex)
 
 
 def build_body(body_md: str, fig_blocks, tab_blocks) -> str:
     paras = body_md.split("\n\n")
-    results_at = next(i for i, p in enumerate(paras)
-                      if re.match(r"^#\s+(?:4\s+)?Results", p))
     inserts = {}  # paragraph index -> [latex floats]
     for n in sorted(fig_blocks):
-        # Figure 1 (the pipeline) is called out in Methods. The data figures
-        # anchor in Results and later.
-        idx = anchor_paragraph(paras, "Figure", n,
-                               0 if n == 1 else results_at)
+        idx = anchor_paragraph(paras, "Figure", n)
         inserts.setdefault(idx, []).append(figure_float(n, fig_blocks[n]))
     for n in sorted(tab_blocks):
-        # Every remaining main-text table anchors in Results or later. The
-        # frozen-constants register moved to the SI as Table S1.
-        idx = anchor_paragraph(paras, "Table", n, results_at)
+        idx = anchor_paragraph(paras, "Table", n)
         inserts.setdefault(idx, []).append(table_float(n, tab_blocks[n]))
     out = []
     for i, p in enumerate(paras):
+        if p.strip() == BOX_TABLE_TITLE:
+            p = "\\noindent " + p.strip()
+        if i and paras[i - 1].strip() == BOX_TABLE_TITLE:
+            p = p.replace(BOX_TABLE_RULE, BOX_TABLE_RULE_SET, 1)
         out.append(p)
         out.extend(inserts.get(i, []))
-    return pandoc(strip_heading_numbers("\n\n".join(out)))
+    return continue_after_display(
+        pandoc(strip_heading_numbers("\n\n".join(out))))
 
 
-COMPACT_TEMPLATE = r"""%% Generated by paper/make_submission.py -- DO NOT EDIT BY HAND.
-%% Compact READING copy (10pt article) -- NOT the submission typescript.
-\documentclass[10pt]{article}
-\usepackage[margin=1in]{geometry}
+# Shared by the three documents. \newcounter{none} serves the wrapper pandoc
+# puts round an uncaptioned longtable ({\def\LTcaptype{none} ...}).
+PREAMBLE = r"""\usepackage[margin=1in]{geometry}
 \usepackage{graphicx}
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{booktabs}
@@ -394,122 +451,109 @@ COMPACT_TEMPLATE = r"""%% Generated by paper/make_submission.py -- DO NOT EDIT B
 \usepackage{calc}
 \usepackage{textcomp}
 \usepackage{rotating}
+\usepackage{etoolbox}
+\usepackage{listings}
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage[hidelinks]{hyperref}
+% url.sty sets < and > as angle brackets outside typewriter; a DOI needs the
+% characters themselves
+\newcommand{\doi}[1]{doi:~\begingroup\urlstyle{tt}\href{https://doi.org/\detokenize{#1}}{\nolinkurl{#1}}\endgroup}
 \providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
-\newcommand{\bmhead}[1]{\paragraph*{#1}}
-\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
-\setlength{\intextsep}{8pt plus 2pt minus 2pt}
-\begin{document}
-\title{<<TITLE>>\\[6pt]{\normalsize\itshape Compact reading copy --- the submission typescript is CertGate\_DiscoverComputing.pdf}}
-\author{<<AUTHOR>>}
+\newcounter{none}
+% a code block wraps at spaces instead of running off the page (fill() turns
+% pandoc's verbatim into a listing, which can do that)
+\lstset{basicstyle=\ttfamily\footnotesize,columns=fixed,basewidth=0.5em,
+  keepspaces=true,breaklines=true,breakatwhitespace=true,breakindent=2em}
+\raggedbottom"""
+
+TITLE_BLOCK = r"""\hypersetup{pdftitle={<<TITLE>>},pdfauthor={<<AUTHOR>>}}
+\author{<<AUTHOR>>\\[6pt]
+  {\small <<AFFIL>>}\\[2pt]
+  {\small Corresponding author: <<CORRESPONDING>>, \texttt{<<EMAIL>>}}}
 \date{}
-\maketitle
-\begin{abstract}
-<<ABSTRACT>>
-\end{abstract}
-<<BODY>>
-<<ACKNOWLEDGEMENTS>>
-\section*{Declarations}
-<<DECLARATIONS>>
-\setcounter{secnumdepth}{-1}
-<<SIBODY>>
-\bibliographystyle{unsrtnat}
-\bibliography{references}
-\end{document}
-"""
+\maketitle"""
 
 MAIN_TEMPLATE = r"""%% Generated by paper/make_submission.py -- DO NOT EDIT BY HAND.
 %% Canonical source: paper/draft.md + paper/references.bib.
-\documentclass[pdflatex,sn-vancouver-num]{sn-jnl}
-
-\usepackage{graphicx}
-\usepackage{amsmath,amssymb,amsfonts}
-\usepackage{booktabs}
-\usepackage{longtable}
-\usepackage{array}
-\usepackage{calc}
-\usepackage[title]{appendix}
-\usepackage{textcomp}
-
-% pandoc emits \tightlist after list openings
-\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
-% reference list one size down, tighter entry separation (production
-% restyles the list anyway)
-\renewcommand{\bibfont}{\footnotesize}
-\setlength{\bibsep}{3pt plus 0.3ex}
-
-\raggedbottom
-% the class alternates margins for two-sided printing; on screen that reads
-% as every other page shifting sideways -- make the margins symmetric
-\AtBeginDocument{\evensidemargin=\oddsidemargin}
+\documentclass[12pt]{article}
+<<PREAMBLE>>
+\usepackage{setspace}
+\usepackage{lineno}
+\doublespacing
+% a table in running text (the Statement of Significance) is set single-spaced,
+% as the floats already are
+\AtBeginEnvironment{longtable}{\singlespacing\setlength{\extrarowheight}{4pt}}
 
 \begin{document}
+\linenumbers
 
-\title[CertGate]{<<TITLE>>}
+\title{<<TITLE>>}
+<<TITLE_BLOCK>>
 
-\author*[1]{<<AUTHOR>>}\email{<<EMAIL>>}
-\affil*[1]{<<AFFIL>>}
+\begin{abstract}
+<<ABSTRACT>>
 
-\abstract{<<ABSTRACT>>}
-
-\keywords{<<KEYWORDS>>}
-
-\maketitle
+\medskip\noindent\textbf{Keywords:} <<KEYWORDS>>
+\end{abstract}
 
 <<BODY>>
 
-\backmatter
-
-\bmhead{Supplementary information}
-
-The online version contains supplementary material: Supplementary Information A (deferred proofs; software and reproducibility details with the frozen-constants register, Table S1; the post-hoc reliability panel on eICU-CRD, Figures S1--S2; and extended results, Figures S3--S10 and Tables S2--S11).
-
-<<ACKNOWLEDGEMENTS>>
-
-\section*{Declarations}
-
 <<DECLARATIONS>>
 
+\bibliographystyle{unsrtnat}
 \bibliography{references}
 
 \end{document}
 """
 
 SI_TEMPLATE = r"""%% Generated by paper/make_submission.py -- DO NOT EDIT BY HAND.
-%% Canonical source: paper/draft.md (Supplementary Information A section).
-\documentclass[pdflatex,sn-vancouver-num]{sn-jnl}
-
-\usepackage{graphicx}
-\usepackage{amsmath,amssymb,amsfonts}
-\usepackage{booktabs}
-\usepackage{longtable}
-\usepackage{array}
-\usepackage{calc}
-\usepackage{textcomp}
-\usepackage{rotating}
-
-\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
-
-\raggedbottom
-\AtBeginDocument{\evensidemargin=\oddsidemargin}
-\unnumbered% headings keep their literal A.x labels
+%% Canonical source: paper/draft.md (the Supplementary Information section).
+\documentclass[11pt]{article}
+<<PREAMBLE>>
+\setcounter{secnumdepth}{0}% the parts keep their own letters
 
 \begin{document}
 
-\title[Supplementary Information]{Supplementary Information for: <<TITLE>>}
+\title{Supplementary Information for: <<TITLE>>}
+<<TITLE_BLOCK>>
 
-\author*[1]{<<AUTHOR>>}\email{<<EMAIL>>}
-\affil*[1]{<<AFFIL>>}
-
-\abstract{Supplementary Information A for the main article: deferred proofs (A.1, A.2), software and reproducibility details (A.3) with the frozen-constants register (Table S1), the post-hoc selective reliability panel on eICU-CRD v2.0 (A.4, Figures S1--S2), and extended results (A.5, Figures S3--S10 and Tables S2--S11). References of the form ``Section 3.x'' point into the main article.}
-
-\keywords{}
-
-\maketitle
+\noindent <<INVENTORY>>
 
 <<SIBODY>>
 
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\end{document}
+"""
+
+COMPACT_TEMPLATE = r"""%% Generated by paper/make_submission.py -- DO NOT EDIT BY HAND.
+%% Compact READING copy (10pt, single-spaced) -- NOT the submission typescript.
+\documentclass[10pt]{article}
+<<PREAMBLE>>
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+
+\begin{document}
+
+\title{<<TITLE>>\\[6pt]{\normalsize\itshape Compact reading copy --- the submission typescript is <<PDF_NAME>>}}
+<<TITLE_BLOCK>>
+
+\begin{abstract}
+<<ABSTRACT>>
+
+\medskip\noindent\textbf{Keywords:} <<KEYWORDS>>
+\end{abstract}
+
+<<BODY>>
+
+<<DECLARATIONS>>
+
+\setcounter{secnumdepth}{0}
+\section{Supplementary Information}
+<<SIBODY>>
+
+\bibliographystyle{unsrtnat}
 \bibliography{references}
 
 \end{document}
@@ -522,25 +566,41 @@ def main():
                     help="emit the LaTeX project without running pdflatex")
     ap.add_argument("--strict", action="store_true",
                     help="release gate: author blanks, missing declarations, "
-                         "missing figure sources and Overfull budgets fail "
-                         "the build instead of warning")
+                         "unresolved citations and "
+                         "Overfull budgets fail the build instead of warning")
     ap.add_argument("--max-overfull-main", type=int, default=None,
                     help="fail when main.log has more Overfull boxes than this")
     ap.add_argument("--max-overfull-si", type=int, default=None,
                     help="fail when si.log has more Overfull boxes than this")
     args = ap.parse_args()
 
+    failures = []
+
     def lapse(msg: str):
         """A defect the draft can still carry while it is being revised.
 
         Printed loudly and tolerated by default, so the build keeps working
-        between editing sessions; a hard failure under --strict.
+        between editing sessions. Under --strict it is recorded as a failure:
+        the build runs on, lists every failure at the end and exits non-zero.
         """
         if args.strict:
-            raise SystemExit(f"[make_submission] --strict: {msg}")
-        print(f"[make_submission] WARNING: {msg}")
+            failures.append(msg)
+            print(f"[make_submission] --strict FAILURE: {msg}")
+        else:
+            print(f"[make_submission] WARNING: {msg}")
 
-    draft = (PAPER / "draft.md").read_text(encoding="utf-8")
+    raw = (PAPER / "draft.md").read_text(encoding="utf-8")
+    notes = re.findall(r"<!--\s*AUTHOR:\s*(.*?)-->", raw, re.S)
+    draft = strip_comments(raw)
+    if "<!--" in draft or "-->" in draft:
+        raise SystemExit("[make_submission] an HTML comment in draft.md is "
+                         "not closed")
+    if notes:
+        print(f"[make_submission] {len(notes)} note(s) to the author "
+              "(<!--AUTHOR: ...-->) remain in draft.md; they are not printed")
+        if args.strict:
+            lapse(f"{len(notes)} note(s) to the author remain:\n    "
+                  + "\n    ".join(n.strip()[:100] for n in notes))
 
     tbc = sorted(set(re.findall(r"\[\[TBC:[^\]]*\]\]", draft)))
     if tbc:
@@ -551,8 +611,7 @@ def main():
             print(f"  {t}")
         print("=" * 72)
         if args.strict:
-            raise SystemExit("[make_submission] --strict: "
-                             f"{len(tbc)} [[TBC:...]] blank(s) remain")
+            lapse(f"{len(tbc)} [[TBC:...]] blank(s) remain: {', '.join(tbc)}")
 
     # ---- front matter (anchor on the title heading, never on offsets) ------
     lines = draft.splitlines()
@@ -560,39 +619,47 @@ def main():
     title = lines[t_at].lstrip("# ").strip()
     if not title:
         raise SystemExit("empty title parsed from draft.md")
+    # the abstract is every paragraph between the two bold labels: four,
+    # each opening with its own bold run-in heading
     m = re.search(r"\*\*Abstract\*\*\s*\n\n(.*?)\n\n\*\*Keywords\*\*\s*(.*?)\n",
                   draft, re.S)
     if not m:
         raise SystemExit("could not locate Abstract/Keywords block")
     abstract_latex = pandoc(m.group(1))
-    keywords = ", ".join(k.strip() for k in m.group(2).split("\u00b7"))
+    keywords = "; ".join(k.strip() for k in m.group(2).split("\u00b7"))
 
     corr = re.search(r"\*\*Corresponding author:\*\*\s*(.*?),\s*(.*)$",
                      draft, re.M)
     author_names = lines[t_at + 2].split("$")[0].strip()
     affil = re.sub(r"^\$\^\{1\}\$\s*", "", lines[t_at + 4]).strip()
-    if not author_names or not affil:
-        raise SystemExit("empty author/affiliation parsed from draft.md")
-    email = corr.group(2).strip() if corr else "[[TBC:corresponding-email]]"
+    if not author_names or not affil or not corr:
+        raise SystemExit("empty author, affiliation or corresponding-author "
+                         "line parsed from draft.md")
+    corresponding, email = corr.group(1).strip(), corr.group(2).strip()
 
     # ---- sections ---------------------------------------------------------
     sections = dict(split_sections(draft))
     order = [name for name, _ in split_sections(draft)]
     body_names = [n for n in order
                   if re.match(r"^\d+\s", n)]           # '1 Introduction' ...
-    si_name = next(n for n in order
-                   if n.startswith("Supplementary Information A"))
+    si_name = "Supplementary Information"
+    if si_name not in sections:
+        raise SystemExit(f"[make_submission] no '# {si_name}' heading")
 
     # Every heading after the SI is back matter, and back matter is emitted
-    # only through DECLARATIONS or the fixed set of other blocks. A heading in
-    # neither would silently fall out of the PDF -- '# References' does that
-    # by design; a new declaration must not.
-    stray = [n for n in order[order.index(si_name) + 1:]
-             if n not in DECLARATIONS and n not in BACK_MATTER_OTHER]
+    # only through DECLARATIONS. A heading that is not listed would silently
+    # fall out of the PDF -- '# References' does that by design; a
+    # declaration must not.
+    back = [n for n in order[order.index(si_name) + 1:]
+            if n not in BACK_MATTER_OTHER]
+    stray = [n for n in back if n not in DECLARATIONS]
     if stray:
         raise SystemExit(
             "[make_submission] back-matter heading(s) not in DECLARATIONS "
             f"(add them there or they will not be emitted): {stray}")
+    if back != [n for n in DECLARATIONS if n in back]:
+        lapse("the back-matter headings of draft.md are not in the order of "
+              "DECLARATIONS; the PDF follows DECLARATIONS")
 
     body_md = "\n\n".join(f"# {n}\n\n{sections[n]}" for n in body_names)
     fig_blocks = parse_float_blocks(sections["Figures"], "Figure")
@@ -600,19 +667,21 @@ def main():
     if set(fig_blocks) != set(FIGURE_MAP):
         raise SystemExit(f"figure blocks {sorted(fig_blocks)} != map "
                          f"{sorted(FIGURE_MAP)}")
+    check_floats("Figure", map(int, callouts(body_md, "Figure")), fig_blocks)
+    check_floats("Table", map(int, callouts(body_md, "Table")), tab_blocks)
 
     body_latex = build_body(body_md, fig_blocks, tab_blocks)
 
     # ---- Supplementary Information document --------------------------------
-    # Heading numbers are NOT stripped here. The A.x labels are the SI's own
-    # numbering, and the main text cites them literally ("Supplementary
-    # Information A.1(iii)"). Figure S-blocks become embedded floats with
-    # hand-set labels, never \caption -- that would number them "Fig. 1".
-    si_title = si_name.split(":", 1)[1].strip()
-    si_paras, si_tables, si_fig_tags = [], [], []
-    for para in sections[si_name].split("\n\n"):
-        m = re.match(r"^\*\*Figure (S\d{1,2})\.\s*(.*?)\*\*\s*(.*)$",
-                     para.strip(), re.S)
+    # Its parts keep their own letters ('## A. ...'), so heading labels are
+    # not stripped here. A float stays where the supplement has it. Figure
+    # S-blocks become embedded floats with hand-set labels, never \caption --
+    # that would number them "Figure 1".
+    si_md = sections[si_name]
+    si_parts = re.findall(r"(?m)^## ([A-Z])\. ", si_md)
+    si_paras, si_tables, si_fig_tags, si_tab_tags = [], [], [], []
+    for para in si_md.split("\n\n"):
+        m = SI_FIGURE_CAPTION.match(para.strip())
         if m:
             tag, cap_title, cap_rest = m.groups()
             if tag not in SI_FIGURE_MAP:
@@ -623,10 +692,10 @@ def main():
             cap = pandoc(f"**{cap_title.strip()}** {cap_rest.strip()}")
             si_paras.append(
                 "\\begin{figure}[!htbp]\n\\centering\n"
-                "\\includegraphics[width=\\textwidth]{figs/%s}\n"
+                "\\includegraphics{figs/%s}\n"
                 "\\par\\vspace{4pt}\n"
-                "{\\small \\textbf{Figure %s.} %s}\n"
-                "\\end{figure}" % (Path(SI_FIGURE_MAP[tag]).name, tag, cap))
+                "\\begin{minipage}{\\textwidth}\\small \\textbf{Figure %s.} %s"
+                "\\end{minipage}\n\\end{figure}" % (SI_FIGURE_MAP[tag], tag, cap))
         elif para.lstrip().startswith("|"):
             # Tables are rendered one at a time so each can be sized on its
             # own. A plain alphanumeric token stands in for the table through
@@ -635,14 +704,19 @@ def main():
             # table absorbs it into the float.
             prev = si_paras[-1] if si_paras else ""
             cm = SI_TABLE_CAPTION.match(prev.strip())
-            tag = cm.group(1) if cm else None
+            if not cm:
+                raise SystemExit("[make_submission] a supplementary table "
+                                 "has no '**Table Sn. ...**' caption "
+                                 "paragraph directly above it")
+            tag = cm.group(1)
+            si_tab_tags.append(tag)
             if tag in SI_SIDEWAYS_TABLES:
                 si_paras.pop()
             si_tables.append(si_table_latex(para, tag, prev))
             si_paras.append(f"SITABLEPLACEHOLDER{len(si_tables) - 1}END")
         else:
             si_paras.append(para)
-    si_body_latex = pandoc(f"# {si_title}\n\n" + "\n\n".join(si_paras))
+    si_body_latex = continue_after_display(pandoc("\n\n".join(si_paras)))
     for i, tex in enumerate(si_tables):
         token = f"SITABLEPLACEHOLDER{i}END"
         if si_body_latex.count(token) != 1:
@@ -656,13 +730,43 @@ def main():
     if missing_si:
         lapse(f"SI figure(s) mapped but not captioned in the draft: "
               f"{missing_si}")
-    print(f"[make_submission] SI: {len(si_fig_tags)} figures "
-          f"({', '.join(si_fig_tags)}), {len(si_tables)} tables")
+    # a supplementary float may be called out from the main text or from the
+    # supplement itself
+    both = body_md + "\n\n" + si_md
+    check_floats("Supplementary figure", callouts(both, "Figure", True),
+                 si_fig_tags)
+    check_floats("Supplementary table", callouts(both, "Table", True),
+                 si_tab_tags)
 
-    ack_md = sections.get("Acknowledgements", "").strip()
-    ack_latex = ""
-    if ack_md:
-        ack_latex = "\\bmhead{Acknowledgements}\n\n" + pandoc(ack_md)
+    def by_number(tags):
+        return sorted(tags, key=lambda t: int(t[1:]))
+
+    def span(kind, tags):
+        tags = by_number(tags)
+        return (f"{kind}s {tags[0]} to {tags[-1]}" if len(tags) > 1
+                else f"{kind} {tags[0]}")
+
+    # The supplement's opening line is generated from what was parsed, so it
+    # cannot drift from the draft.
+    inventory = (f"This file holds parts {si_parts[0]} to {si_parts[-1]}, "
+                 f"{span('Table', si_tab_tags)} and "
+                 f"{span('Figure', si_fig_tags)}.")
+    in_main = (callouts(body_md, "Table", True)
+               + callouts(body_md, "Figure", True))
+    by_mention = all(
+        tags == by_number(tags)
+        for tags in (callouts(body_md, "Table", True),
+                     callouts(body_md, "Figure", True)))
+    in_order = (si_tab_tags == by_number(si_tab_tags)
+                and si_fig_tags == by_number(si_fig_tags))
+    if (by_mention and not in_order
+            and set(in_main) == set(si_tab_tags + si_fig_tags)):
+        inventory += (" Tables and figures are numbered in order of first "
+                      "mention in the main article, not in the order in "
+                      "which they appear here.")
+    print(f"[make_submission] SI: parts {si_parts[0]}-{si_parts[-1]}, "
+          f"{len(si_fig_tags)} figures ({', '.join(si_fig_tags)}), "
+          f"{len(si_tables)} tables ({', '.join(si_tab_tags)})")
 
     decl_parts = []
     for name in DECLARATIONS:
@@ -670,40 +774,41 @@ def main():
             lapse(f"missing back-matter section: '{name}' (the PDF will "
                   "omit it)")
             continue
-        decl_parts.append(f"\\bmhead{{{name}}}\n\n{pandoc(sections[name])}")
+        decl_parts.append(f"\\section*{{{pandoc(name)}}}\n\n"
+                          f"{pandoc(sections[name])}")
     decl_latex = "\n\n".join(decl_parts)
 
     # ---- assemble ---------------------------------------------------------
-    title_latex = pandoc(title)
-    affil_latex = pandoc(affil)
-    main_tex = (MAIN_TEMPLATE
-                .replace("<<TITLE>>", title_latex)
-                .replace("<<AUTHOR>>", author_names)
-                .replace("<<EMAIL>>", email)
-                .replace("<<AFFIL>>", affil_latex)
-                .replace("<<ABSTRACT>>", abstract_latex)
-                .replace("<<KEYWORDS>>", keywords)
-                .replace("<<BODY>>", body_latex)
-                .replace("<<ACKNOWLEDGEMENTS>>", ack_latex)
-                .replace("<<DECLARATIONS>>", decl_latex))
-    si_tex = (SI_TEMPLATE
-              .replace("<<TITLE>>", title_latex)
-              .replace("<<AUTHOR>>", author_names)
-              .replace("<<EMAIL>>", email)
-              .replace("<<AFFIL>>", affil_latex)
-              .replace("<<SIBODY>>", si_body_latex))
-    compact_body = re.sub(   # reading copy: figures at 80% of print size
-        r"width=([0-9.]+)\\textwidth",
-        lambda m: "width=%.2f\\textwidth" % (float(m.group(1)) * 0.8),
-        body_latex)
-    compact_tex = (COMPACT_TEMPLATE
-                   .replace("<<TITLE>>", title_latex)
-                   .replace("<<AUTHOR>>", author_names)
-                   .replace("<<ABSTRACT>>", abstract_latex)
-                   .replace("<<BODY>>", compact_body)
-                   .replace("<<ACKNOWLEDGEMENTS>>", ack_latex)
-                   .replace("<<DECLARATIONS>>", decl_latex)
-                   .replace("<<SIBODY>>", si_body_latex))
+    def fill(template, **slots):
+        template = (template.replace("<<PREAMBLE>>", PREAMBLE)
+                    .replace("<<TITLE_BLOCK>>", TITLE_BLOCK))
+        for key, value in slots.items():
+            template = template.replace(f"<<{key}>>", value)
+        left = re.findall(r"<<[A-Z_]+>>", template)
+        if left:
+            raise SystemExit(f"[make_submission] unfilled template slots: "
+                             f"{sorted(set(left))}")
+        return breakable_paths(template).replace("{verbatim}", "{lstlisting}")
+
+    front = dict(TITLE=pandoc(title), AUTHOR=author_names,
+                 AFFIL=pandoc(affil), CORRESPONDING=corresponding,
+                 EMAIL=email)
+    main_tex = fill(MAIN_TEMPLATE, ABSTRACT=abstract_latex,
+                    KEYWORDS=keywords, BODY=body_latex,
+                    DECLARATIONS=decl_latex, **front)
+    # in its own file the supplement's parts are sections, not subsections
+    si_tex = fill(SI_TEMPLATE, INVENTORY=inventory,
+                  SIBODY=si_body_latex.replace("\\subsection{", "\\section{"),
+                  **front)
+    compact_tex = fill(COMPACT_TEMPLATE, ABSTRACT=abstract_latex,
+                       KEYWORDS=keywords, BODY=body_latex,
+                       DECLARATIONS=decl_latex, SIBODY=si_body_latex,
+                       PDF_NAME=PDF_NAME.replace("_", "\\_"), **front)
+    for name, tex in (("main", main_tex), ("si", si_tex),
+                      ("compact", compact_tex)):
+        if "<!--" in tex:
+            raise SystemExit(f"[make_submission] an HTML comment reached "
+                             f"{name}.tex")
 
     if BUILD.exists():
         # ignore_errors: a shell sitting in the build dir must not kill the
@@ -715,28 +820,12 @@ def main():
     (BUILD / "compact.tex").write_text(compact_tex, encoding="utf-8",
                                        newline="\n")
     shutil.copy(PAPER / "references.bib", BUILD / "references.bib")
-    shutil.copy(SN / "sn-jnl.cls", BUILD / "sn-jnl.cls")
-    shutil.copy(SN / "sn-vancouver-num.bst", BUILD / "sn-vancouver-num.bst")
-    # A mapped figure whose source is not on disk yet (a sidecar still being
-    # produced) is skipped with a warning; it is a failure under --strict, and
-    # a failure regardless once the draft captions it (pdflatex cannot
-    # include a file that is not there).
-    absent = set()
-    for f in list(FIGURE_MAP.values()) + list(SI_FIGURE_MAP.values()):
-        if f == "pipeline.pdf":
-            continue
-        src = figure_source(f)
-        if not src.exists():
-            absent.add(f)
-            lapse(f"figure source missing: {src.relative_to(ROOT)}")
-            continue
-        shutil.copy(src, BUILD / "figs" / Path(f).name)
-    captioned_absent = [t for t in si_fig_tags if SI_FIGURE_MAP[t] in absent]
-    if captioned_absent:
-        raise SystemExit("[make_submission] the draft captions "
-                         f"{captioned_absent} but the source file is missing")
+    # ---- Figures 2 on and the supplementary ones: drawn from released data --
+    subprocess.run([sys.executable, "-B",
+                    str(PAPER / "figures-src" / "render_figures.py"),
+                    "--out", str(BUILD / "figs")], cwd=ROOT, check=True)
 
-    # ---- Figure 1: compile the pipeline schematic --------------------------
+    # ---- Figure 1: compile the procedure schematic -------------------------
     r = subprocess.run(
         ["pdflatex", "-interaction=nonstopmode",
          f"-output-directory={BUILD / 'figs'}", "pipeline.tex"],
@@ -745,24 +834,21 @@ def main():
         raise SystemExit("pipeline.tex failed to compile:\n"
                          + r.stdout.decode("utf-8", "replace")[-2000:])
 
-    # journal naming convention for the figures zip: Fig1.pdf, Fig2.png, ...
+    # every figure as a separate file: Fig1.pdf, Fig2.pdf, ..., FigS5.pdf
     with zipfile.ZipFile(OUT / "CertGate_figures.zip", "w") as z:
-        for n, f in sorted(FIGURE_MAP.items()):
-            src = ((BUILD / "figs" / f) if f == "pipeline.pdf"
-                   else figure_source(f))
-            if f in absent:
-                continue
-            z.write(src, f"Fig{n}{Path(f).suffix}")
-        for tag, f in sorted(SI_FIGURE_MAP.items(),
-                             key=lambda kv: int(kv[0][1:])):
-            if f in absent:
-                continue
-            z.write(figure_source(f), f"Fig{tag}{Path(f).suffix}")
+        z.write(BUILD / "figs" / "pipeline.pdf", "Fig1.pdf")
+        for f in list(FIGURE_MAP.values())[1:] + list(SI_FIGURE_MAP.values()):
+            z.write(BUILD / "figs" / f, f)
     print(f"[make_submission] wrote {BUILD / 'main.tex'}, "
           f"{BUILD / 'si.tex'} and {OUT / 'CertGate_figures.zip'}")
 
+    def finish():
+        if failures:
+            raise SystemExit(f"[make_submission] {len(failures)} failure(s):\n  "
+                             + "\n  ".join(failures))
+
     if args.no_compile:
-        return
+        return finish()
 
     # ---- compile ----------------------------------------------------------
     def run(*cmd):
@@ -793,8 +879,7 @@ def main():
             for p in problems[:20]:
                 print("  " + p)
             if args.strict:
-                raise SystemExit(f"[make_submission] --strict: {base} has "
-                                 f"{len(problems)} unresolved reference(s)")
+                lapse(f"{base} has {len(problems)} unresolved reference(s)")
         overfull = sum(1 for l in log.splitlines() if l.startswith("Overfull"))
         print(f"[make_submission] {base}.log: Overfull boxes = {overfull}")
         return overfull
@@ -804,13 +889,14 @@ def main():
         n_over = build_doc(base)
         cap = budgets.get(base)
         if cap is not None and n_over > cap:
-            raise SystemExit(f"[make_submission] {base}.log has {n_over} "
-                             f"Overfull boxes, over the budget of {cap}")
+            failures.append(f"{base}.log has {n_over} Overfull boxes, over "
+                            f"the budget of {cap}")
     shutil.copy(BUILD / "main.pdf", OUT / PDF_NAME)
-    shutil.copy(BUILD / "si.pdf", OUT / "CertGate_SI.pdf")
-    shutil.copy(BUILD / "compact.pdf", OUT / "CertGate_compact.pdf")
+    shutil.copy(BUILD / "si.pdf", OUT / SI_PDF_NAME)
+    shutil.copy(BUILD / "compact.pdf", OUT / COMPACT_PDF_NAME)
     print(f"[make_submission] wrote {OUT / PDF_NAME}, "
-          f"{OUT / 'CertGate_SI.pdf'} and {OUT / 'CertGate_compact.pdf'}")
+          f"{OUT / SI_PDF_NAME} and {OUT / COMPACT_PDF_NAME}")
+    finish()
 
 
 if __name__ == "__main__":
