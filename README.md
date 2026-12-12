@@ -154,6 +154,8 @@ The manuscript is *"Hospital-level finite-sample certification of answered-case 
 | `CertGate_figures.zip` | every figure as a separate file (`Fig1.pdf`, `Fig2.pdf`, …, `FigS5.pdf`) |
 | `tex/` | the LaTeX source of all three (`main.tex`, `si.tex`, `compact.tex`, `references.bib`, `figs/`) |
 
+Two submission files are built separately: the graphical abstract (`python paper/figures-src/graphical_abstract.py --out paper/build/out`) and the completed reporting checklists (`paper/reporting-checklists.md`; the pandoc command is in the comment at the top of that file).
+
 `python paper/make_submission.py --strict` is the release gate. It fails while an author blank remains, and two remain by design until the author settles them: `[[TBC:reb-determination]]` and `[[TBC:ppi-statement]]`. It also fails while a `<!--AUTHOR: ...-->` note remains in the draft. HTML comments are editorial markers and are stripped from every PDF. The code is archived at Zenodo (concept DOI 10.5281/zenodo.22148739).
 
 Figure → source map (as called out in the draft; the build keeps four figures and three tables in the main text, and the supplementary figures and tables are numbered in order of first mention there). Figure 1 is a schematic; the others are drawn at print size by `paper/figures-src/render_figures.py`, which reads the released files below and never writes to them. The `.png` files in `experiments/out/` are the release's own plots of the same data:
