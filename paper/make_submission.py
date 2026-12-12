@@ -349,22 +349,19 @@ def si_table_latex(table_md: str, tag, caption_md) -> str:
 
     pandoc wraps each longtable in {\\def\\LTcaptype{none} ...}. The SI
     tables carry no \\caption, so that guard protects nothing here and
-    extract_longtable drops it. Wide tables are set \\footnotesize inside a
+    extract_longtable drops it. The caption paragraph (hand-set label) is
+    the first row of the first page's table head. Wide tables are set \\footnotesize inside a
     group; a bare '{' would be escaped by the later pandoc pass, hence
     \\begingroup.
 
     A table in SI_SIDEWAYS_TABLES becomes a landscape float instead, with its
-    caption paragraph (hand-set label, never \\caption) placed above the
-    tabular inside the float.
+    caption placed above the tabular inside the float.
     """
     pipes = table_md.strip().splitlines()[0].count("|")
     size = "\\footnotesize" if pipes > SI_WIDE_TABLE_PIPES else ""
+    m = SI_TABLE_CAPTION.match(caption_md.strip())
+    cap = pandoc(f"**{m.group(2).strip()}** {m.group(3).strip()}")
     if tag in SI_SIDEWAYS_TABLES:
-        m = SI_TABLE_CAPTION.match((caption_md or "").strip())
-        if not m or m.group(1) != tag:
-            raise ValueError(f"Table {tag} is set sideways but its caption "
-                             "paragraph does not directly precede it")
-        cap = pandoc(f"**{m.group(2).strip()}** {m.group(3).strip()}")
         return ("\\begin{sidewaystable}[!htbp]\n"
                 "{\\small \\textbf{Table %s.} %s}\n"
                 "\\par\\vspace{6pt}\n"
@@ -372,6 +369,11 @@ def si_table_latex(table_md: str, tag, caption_md) -> str:
                 "\\end{sidewaystable}"
                 % (tag, cap, size, longtable_to_tabular(pandoc(table_md))))
     lines = extract_longtable(pandoc(table_md))
+    top = next(i for i, l in enumerate(lines) if "\\toprule" in l)
+    end = next(i for i, l in enumerate(lines) if "\\endhead" in l)
+    lines[top:top] = (["\\multicolumn{%d}{@{}p{\\linewidth}@{}}{\\normalsize "
+                       "\\textbf{Table %s.} %s}\\\\[8pt]" % (pipes - 1, tag, cap)]
+                      + lines[top:end] + ["\\endfirsthead"])
     if size:
         return "\\begingroup%s\n%s\n\\endgroup" % (size, "\n".join(lines))
     return "\n".join(lines)
@@ -431,7 +433,8 @@ def build_body(body_md: str, fig_blocks, tab_blocks) -> str:
     out = []
     for i, p in enumerate(paras):
         if p.strip() == BOX_TABLE_TITLE:
-            p = "\\noindent " + p.strip()
+            # raw LaTeX throughout: pandoc would leave the markdown bold as is
+            p = "\\noindent\\textbf{%s}" % p.strip().strip("*")
         if i and paras[i - 1].strip() == BOX_TABLE_TITLE:
             p = p.replace(BOX_TABLE_RULE, BOX_TABLE_RULE_SET, 1)
         out.append(p)
@@ -700,8 +703,8 @@ def main():
             # Tables are rendered one at a time so each can be sized on its
             # own. A plain alphanumeric token stands in for the table through
             # the prose pass and is swapped for the LaTeX afterwards. The
-            # caption paragraph precedes its table in the draft; a sideways
-            # table absorbs it into the float.
+            # caption paragraph precedes its table in the draft and is set
+            # inside the table, so the two never separate.
             prev = si_paras[-1] if si_paras else ""
             cm = SI_TABLE_CAPTION.match(prev.strip())
             if not cm:
@@ -710,8 +713,7 @@ def main():
                                  "paragraph directly above it")
             tag = cm.group(1)
             si_tab_tags.append(tag)
-            if tag in SI_SIDEWAYS_TABLES:
-                si_paras.pop()
+            si_paras.pop()    # the table carries its own caption
             si_tables.append(si_table_latex(para, tag, prev))
             si_paras.append(f"SITABLEPLACEHOLDER{len(si_tables) - 1}END")
         else:
