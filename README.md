@@ -1,6 +1,6 @@
 # CertGate — certified selective prediction with explainable abstention for multi-site clinical risk models
 
-**Status:** code and aggregate artifacts accompanying the manuscript *"Hospital-level finite-sample certification of answered-case error for selective clinical prediction models, with an evaluation in 207 intensive-care hospitals"*. The synthetic experiment grid (E1–E9) and a certified run on real multi-site clinical data (eICU-CRD v2.0, 20 by-site re-splits) are both published in `experiments/out*/`; the test suite is green (442 passed, 4 skipped); the code is archived at Zenodo (concept DOI 10.5281/zenodo.22148739).
+**Status:** code and aggregate artifacts accompanying the manuscript *"Hospital-level finite-sample certification of answered-case error for selective clinical prediction models, with an evaluation in 207 intensive-care hospitals"*. The synthetic experiment grid (E1–E9) and a certified run on real multi-site clinical data (eICU-CRD v2.0, 20 by-site re-splits) are both published in `experiments/out*/`; the test suite is green (448 passed, 4 skipped); the code is archived at Zenodo (concept DOI 10.5281/zenodo.22148739).
 
 ## The pitch
 
@@ -13,7 +13,7 @@ A clinical risk model should answer only when it can back the answer with a guar
 - **O3 — Honest empirical validation.** Across replicated calibration draws (R = 200 per point unless stated): aggregate conformance — the certified site-population risk, estimated on a fresh 200-site pool, exceeds α in at most a δ share of the replications in which a certificate fires (a conditional rate, stricter than the joint certify-and-exceed probability the betting test bounds) — with the per-site hard-violation rate reported as a diagnostic that carries no δ target; label-shift experiments where the uncorrected baseline demonstrably fails and the corrected mode certifies or declines; a concept-shift **negative control that is verified capable of failing** — a control that cannot fail proves nothing.
 - **O4 — Reproducibility.** One pinned environment (`requirements.txt`), deterministic seeds derived by a fixed rule, provenance block (versions, seeds, and for the eICU runs a name-and-size fingerprint of the extract) embedded in every report artifact, full experiment grid re-runnable with one command.
 
-**Design targets (checked against the released artifacts):** aggregate exceedance rate ≤ δ in E1/E2; α=0.10 certifies with coverage ≥ ~0.75 at the realistic 208-site scale; the site-count sweep (E4) shows the feasibility frontier (which α each cluster count can support). **Measured runtimes** (Intel Core Ultra 7 165U, 14 logical cores, 31.5 GB RAM, CPU only, Windows 11, Python 3.13.3): test suite about two and a half minutes wall-clock (143–150 s over three runs; 446 tests: 442 pass, 4 environment-gated arms skipped by default); full synthetic grid 42 min (2,514 s); the `panel_s2_tables` replay 135 s; the eICU 20-replicate run 29.5 min (1,768 s) plus a 49 s preflight, given the credentialed extract.
+**Design targets (checked against the released artifacts):** aggregate exceedance rate ≤ δ in E1/E2; α=0.10 certifies with coverage ≥ ~0.75 at the realistic 208-site scale; the site-count sweep (E4) shows the feasibility frontier (which α each cluster count can support). **Measured runtimes** (Intel Core Ultra 7 165U, 14 logical cores, 31.5 GB RAM, CPU only, Windows 11, Python 3.13.3): test suite about two and a half minutes wall-clock (143–150 s over three runs; 452 tests: 448 pass, 4 environment-gated arms skipped by default); full synthetic grid 42 min (2,514 s); the `panel_s2_tables` replay 135 s; the eICU 20-replicate run 29.5 min (1,768 s) plus a 49 s preflight, given the credentialed extract.
 
 ### Results (headlines; full numbers live in `experiments/out*/` and `paper/draft.md` §4)
 
@@ -84,6 +84,7 @@ certgate/
     eicu_mock.py       ← schema-faithful eICU mock corpus (stdlib only)
     eicu_etl.py        ← eICU extract → cohorts (stdlib + numpy only)
     run_eicu.py        ← eICU preflight + certification runner
+    boundary_level.py  ← the betting test's error rate when the true mean sits at the budget
     comparators.py     ← E8 alternative cluster-aware bounds (pure arithmetic)
     panel_s2_tables.py ← read-only analysis behind SI Tables S7–S8
     panel_confusion_tables.py ← read-only derived confusion tables (SI Table S4)
@@ -98,6 +99,7 @@ certgate/
     out-e9a-rescore/   ← replay + rescoring of the E9 label-shift power frontier (POST-HOC, 2026-09-04)
     out-e9b-positives/ ← second arm of the E9 false-negative frontier, positives-normalised atom (POST-HOC, 2026-09-04)
     out-e9-exact/      ← closed-form estimands behind the label-shift and false-negative frontiers (POST-HOC, 2026-10-29; not in the current manuscript)
+    boundary-level/    ← level of the betting test with the true mean exactly at the budget (POST-HOC, 2026-12-12; SI part A)
     out-bbse-probe/    ← coverage probe of the BBSE uncertainty box, head held fixed (POST-HOC, 2026-09-04)
     out-settled/       ← clause-by-clause settlement of the seven registered eICU predictions (POST-HOC, 2026-09-04)
     out-derived/       ← read-only numbers derived from the released aggregates (POST-HOC, 2026-09-04)
