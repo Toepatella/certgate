@@ -1,0 +1,48 @@
+{
+  "post_hoc": "POST-HOC (2026-12-12): level of the betting test at the boundary of its null hypothesis; certifies nothing, and no certified quantity descends from it.",
+  "seed": 20261206,
+  "headline": {
+    "delta": 0.05,
+    "n_single_test_cells": 87,
+    "highest_single_test": {
+      "part": "single test",
+      "alpha": 0.1,
+      "n": 160,
+      "law": "hospitals, a few always wrong",
+      "reps": 400000,
+      "certified": 18165,
+      "rate": 0.045413,
+      "ci95_lo": 0.0448,
+      "ci95_hi": 0.0461
+    },
+    "highest_hospital_law": {
+      "part": "single test",
+      "alpha": 0.1,
+      "n": 160,
+      "law": "hospitals, a few always wrong",
+      "reps": 400000,
+      "certified": 18165,
+      "rate": 0.045413,
+      "ci95_lo": 0.0448,
+      "ci95_hi": 0.0461
+    },
+    "highest_walk": {
+      "part": "walk",
+      "alpha": 0.1,
+      "n": 83,
+      "law": "23 thresholds, drawn afresh",
+      "reps": 20000,
+      "certified": 945,
+      "rate": 0.04725,
+      "ci95_lo": 0.0444,
+      "ci95_hi": 0.0503
+    },
+    "lowest_control_rate": 0.3532,
+    "cells_with_interval_above_delta": 0
+  },
+  "_run": {
+    "utc": "2026-12-12T05:55:08+00:00",
+    "git_sha": "da0b5c62ab48e791e656fcf1595fc3ba02cc329e",
+    "inputs": {}
+  }
+}
