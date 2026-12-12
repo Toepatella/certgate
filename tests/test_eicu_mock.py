@@ -207,11 +207,11 @@ def test_mock_dashboard_page_names_features_and_declares_itself(mock_small,
 
 
 def test_committed_mock_dashboard_page_ships():
-    """The page the manuscript cites is in the tree and declares itself.
+    """The committed mock dashboard page is in the tree and declares itself.
 
-    Section 4.11 and the Code availability statement point the reader at
-    examples/explain_dashboard_mock.html; this pins that the file ships,
-    carries the MOCK CORPUS banner once, and says it holds no eICU record.
+    The README points the reader at examples/explain_dashboard_mock.html (the
+    manuscript no longer cites it); this pins that the file ships, carries
+    the MOCK CORPUS banner once, and says it holds no eICU record.
     """
     from examples import explain_dashboard_mock as page
 

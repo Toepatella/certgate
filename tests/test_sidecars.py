@@ -790,16 +790,6 @@ def test_e5_modal_share_chance_reference():
     assert rep["top_gap_stability"] == 0.2742 <= e_max
 
 
-def test_e5_chance_reference_in_paper_text():
-    """The manuscript quotes the modal-share reference, not 0.25."""
-    with open(os.path.join(dfn.REPO_DIR, "paper", "draft.md"),
-              encoding="utf-8") as fh:
-        text = fh.read()
-    phrase = "0.288 expected for the most frequent of four equally likely features"
-    assert text.count(phrase) == 2
-    assert "0.25 chance level" not in text and "vs 0.25 chance" not in text
-
-
 def test_probe_smoke_three_fits(tmp_path):
     doc = probe.main(["--fits", "3", "--n-aux", "36", "--out", str(tmp_path)])
     assert (tmp_path / "BBSE_probe.csv").exists()

@@ -1254,7 +1254,9 @@ earlier aliases V2 = BBSE-1, V8 = BBSE-2, V13 = BBSE-3 and V14 = BBSE-4 above, a
 - **synthetic-9, PAPER1-17.** The chance reference for E5's modal top-feature share over 186 draws and four
   features is E[max share] = 0.288, not 0.25. Pinned by
   `test_sidecars.py::test_e5_modal_share_chance_reference` and `::test_e5_chance_reference_in_paper_text` (which
-  checks that paper/draft.md quotes 0.288 at both places and no longer quotes the 0.25 chance level).
+  checks that paper/draft.md quotes 0.288 at both places and no longer quotes the 0.25 chance level). *Note,
+  2026-12:* the manuscript-text test was removed when the rewritten manuscript dropped that sentence; the value
+  stays pinned by `test_e5_modal_share_chance_reference`.
 - **synthetic-11, PAPER1-19.** 0.095 is the base rate of a site with zero random effect, not the prevalence; the
   population prevalences are pinned by `test_sidecars.py::test_probe_truths_closed_form`.
 - **PROBE-1, BBSE-5.** `probe_bbse_coverage` docstring: the union bound needs only coverage of the declared site's

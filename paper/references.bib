@@ -267,11 +267,18 @@
   primaryClass = {stat.ME}
 }
 
+% lee2025hierarchical: checked 2026-12-06 against the Crossref record for 10.1145/3786352
+% (title, three authors, ACM Journal of Data Science, published online 2026-03-19; article
+% number 3786352; no volume or issue deposited). Crossref therefore gives 2026, not 2025.
+% Crossref lists the second author as 'Rina Barber'; the arXiv record 2306.06342 (v4, math.ST)
+% lists 'Rina Foygel Barber', which is kept. The cite key is unchanged although the year moved.
+% Two independent builds (2026-12-06): one set the title in sentence case. The words are the
+% same; the capitalisation this file already had is kept.
 @article{lee2025hierarchical,
   title        = {Distribution-Free Inference with Hierarchical Data},
   author       = {Lee, Yonghoon and Barber, Rina Foygel and Willett, Rebecca},
   journal      = {ACM Journal of Data Science},
-  year         = {2025},
+  year         = {2026},
   doi          = {10.1145/3786352},
   eprint       = {2306.06342},
   archivePrefix = {arXiv},
@@ -288,6 +295,10 @@
   doi     = {10.1038/s41598-026-37450-w}
 }
 
+% tripodcluster2023: re-checked 2026-12-06 against the Crossref record for
+% 10.1136/bmj-2022-071018 and PubMed PMID 36750242: seven authors in this order, BMJ,
+% volume 380, e071018, published 2023-02-07. Journal, year, volume and article number all
+% agree with the entry. The bmj.com page returned HTTP 403 and was not read.
 @article{tripodcluster2023,
   title   = {Transparent Reporting of Multivariable Prediction Models Developed or Validated Using Clustered Data: {TRIPOD-Cluster} Checklist},
   author  = {Debray, Thomas P. A. and Collins, Gary S. and Riley, Richard D. and Snell, Kym I. E. and Van Calster, Ben and Reitsma, Johannes B. and Moons, Karel G. M.},
@@ -348,13 +359,24 @@
 % the volume locator: the Vancouver .bst prints "journal. year;volume" and
 % leaves a bare semicolon otherwise. Datasets: journal={PhysioNet}, version
 % as the locator (fix pass 2026-09-04).
+
+% yu2026joint: journal version checked 2026-12-06 against the Crossref record for
+% 10.1016/j.neucom.2026.135755 (title, both authors, Neurocomputing, volume 713, article
+% 135755, issued 2027-02) and against the arXiv record 2606.08517 (same title and authors,
+% cs.LG). Crossref dates the issue February 2027; OpenAlex gives 2026-11-24 as the online
+% date. The publisher page returned HTTP 403 and was not read.
+% Two independent builds (2026-12-06) agree on every field, including the year 2027.
 @article{yu2026joint,
-  title        = {A Joint Finite-Sample Certificate for Adaptive Selective Conformal Risk Control},
+  title        = {A joint finite-sample certificate for adaptive selective conformal risk control},
   author       = {Yu, Xiaoli and Liu, Jiamiao},
-  journal      = {arXiv preprint},
-  year         = {2026},
-  volume       = {arXiv:2606.08517},
-  doi          = {10.48550/arXiv.2606.08517}
+  journal      = {Neurocomputing},
+  volume       = {713},
+  pages        = {135755},
+  year         = {2027},
+  doi          = {10.1016/j.neucom.2026.135755},
+  eprint       = {2606.08517},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.LG}
 }
 
 @article{zhou2026falsesense,
@@ -366,23 +388,40 @@
   doi          = {10.48550/arXiv.2606.15153}
 }
 
-@article{triage2026audit,
+% triage2026audit: proceedings version checked 2026-12-06 against the PMLR volume index
+% proceedings.mlr.press/v329/ and the paper page v329/li26a.html (title, ten authors in order,
+% 'Proceedings of the Fifteenth Symposium on Conformal and Probabilistic Prediction with
+% Applications, PMLR 329:793-812, 2026'; symposium held 2-4 September 2026). arXiv record
+% 2605.20956 (v2, cs.LG) has the same title and authors.
+% Two independent builds (2026-12-06) agree on every field; one also carried a url field for the
+% PMLR paper page. It is left out so that the entry matches the other PMLR entries; the page is
+% named above.
+@inproceedings{triage2026audit,
   title        = {A Deployment Audit of Release-Side Risk in Conformal Triage under Prevalence Shift},
   author       = {Li, Chengze and Liu, Xiao and Zhang, Hanrong and Peng, Haiyang and Ruan, Yanghao and Ma, Huanhuan and Miao, Chunyu and Zhou, Qichao and Qi, Xiangrong and Yu, Philip},
-  journal      = {arXiv preprint},
+  booktitle    = {Proceedings of the Fifteenth Symposium on Conformal and Probabilistic Prediction with Applications},
+  series       = {Proceedings of Machine Learning Research},
+  volume       = {329},
+  pages        = {793--812},
   year         = {2026},
-  volume       = {arXiv:2605.20956},
-  doi          = {10.48550/arXiv.2605.20956}
+  publisher    = {PMLR},
+  eprint       = {2605.20956},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.LG}
 }
 
+% fedcrc2026: checked 2026-12-06 against the arXiv record and abstract pages for 2606.20115.
+% v1 (2026-06-18) and v2 (2026-06-19) carry the title 'When Calibration Fails the Vulnerable
+% Hospital: Federated Conformal Risk Control via Risk-Curve Shrinkage'; v3 (2026-07-24) is
+% retitled as below. Single author, cs.LG, no journal reference; the comments field says
+% 'Submitted to the DeCaF Workshop at MICCAI 2026' (kept here, not in a note field).
 @article{fedcrc2026,
-  title        = {When Calibration Fails the Vulnerable Hospital: Federated Conformal Risk Control via Risk-Curve Shrinkage},
+  title        = {When Average Calibration Fails: Site-Conditional Federated Conformal Risk Control},
   author       = {Shahid, Nafis Fuad},
   journal      = {arXiv preprint},
   year         = {2026},
   volume       = {arXiv:2606.20115},
-  doi          = {10.48550/arXiv.2606.20115},
-  note         = {submitted to DeCaF Workshop, MICCAI 2026}
+  doi          = {10.48550/arXiv.2606.20115}
 }
 
 @article{score2026,
@@ -511,27 +550,50 @@
 %                                HTML page returned no server-side text, so Crossref + PubMed are the sources.
 %
 % VERIFY flags outstanding: wang2026lec PMLR volume/pages only (acceptance itself confirmed). No other flags.
+% 2026-12-06: the records above for lee2025hierarchicalevalues, fernandes2026abductivereject and
+% wang2026lec are superseded by the dated comments on those entries; the wang2026lec flag is closed.
 
+% lee2025hierarchicalevalues: journal version checked 2026-12-06 against the Crossref record
+% for 10.1080/01621459.2026.2763644 (title, both authors, Journal of the American Statistical
+% Association, published online 2026-12-04). Crossref carries no volume or issue yet and a
+% page field '1-60', which is the online-first pagination, so no volume or pages are given
+% here. arXiv record 2501.02514 (v2, stat.ME) has the same title and authors. The publisher
+% page returned HTTP 403 and was not read.
 @article{lee2025hierarchicalevalues,
   title        = {Selection from Hierarchical Data with Conformal e-values},
   author       = {Lee, Yonghoon and Ren, Zhimei},
-  journal      = {arXiv preprint},
-  year         = {2025},
-  volume       = {arXiv:2501.02514},
-  doi          = {10.48550/arXiv.2501.02514}
+  journal      = {Journal of the American Statistical Association},
+  year         = {2026},
+  doi          = {10.1080/01621459.2026.2763644},
+  eprint       = {2501.02514},
+  archivePrefix= {arXiv},
+  primaryClass = {stat.ME}
 }
 
+% fernandes2026abductivereject: proceedings details checked 2026-12-06 against the Crossref
+% chapter record 10.1007/978-3-032-45473-7_11 (title, both authors, pages 215-234, published
+% online 2026-11-17, Springer Nature Switzerland, Cham) and the Crossref book record
+% 10.1007/978-3-032-45473-7 (book title and subtitle, series Communications in Computer and
+% Information Science, five editors, print year 2027). NOT confirmed: the series volume number;
+% neither Crossref record carries one and the publisher page could not be read. arXiv record
+% 2603.14096 (v1, cs.LG) has the same title and authors.
+% Two independent builds (2026-12-06): one omitted the editor field. The five editors were read
+% again on 2026-12-10 from the Crossref book record, in the same order, so the field is kept.
+% Both builds use 2026, the year the chapter went online.
 @inproceedings{fernandes2026abductivereject,
   title        = {Concisely Explaining the Doubt: Minimum-Size Abductive Explanations for Linear Models with a Reject Option},
   author       = {Fernandes, Gleilson Pedro and Rocha, Thiago Alves},
-  booktitle    = {4th World Conference on Explainable Artificial Intelligence (XAI 2026)},
+  booktitle    = {Explainable Artificial Intelligence: 4th World Conference, {xAI} 2026, Fortaleza, Brazil, July 1--3, 2026, Proceedings, Part {III}},
+  editor       = {Barbon Junior, Sylvio and Hitzler, Pascal and Lorena, Ana Carolina and Binder, Alexander and Longo, Luca},
+  series       = {Communications in Computer and Information Science},
+  pages        = {215--234},
   year         = {2026},
+  publisher    = {Springer Nature Switzerland},
+  address      = {Cham},
+  doi          = {10.1007/978-3-032-45473-7_11},
   eprint       = {2603.14096},
   archivePrefix= {arXiv},
-  primaryClass = {cs.LG},
-  doi          = {10.48550/arXiv.2603.14096},
-  url          = {https://doi.org/10.48550/arXiv.2603.14096},
-  note         = {arXiv:2603.14096; accepted at XAI 2026 per the arXiv comments field}
+  primaryClass = {cs.LG}
 }
 
 @inproceedings{plassier2023federatedlabelshift,
@@ -569,19 +631,25 @@
   primaryClass = {stat.ML}
 }
 
+% wang2026lec: proceedings details checked 2026-12-06 against proceedings.mlr.press/v306/wang26a.html
+% (title, seven authors in order with the single-name author 'Aniri', 'Proceedings of the 43rd
+% International Conference on Machine Learning, PMLR 306:124814-124840, 2026'). arXiv record
+% 2512.01556 (v3, cs.AI, comment 'Accepted by ICML 2026 Regular') has the same title and authors.
+% Two independent builds (2026-12-06) agree on every field; one also carried a url field for the
+% PMLR paper page. It is left out so that the entry matches the other PMLR entries; the page is
+% named above.
 @inproceedings{wang2026lec,
   title        = {{LEC}: Linear Expectation Constraints for Selection-Conditioned Risk Control in Selective Prediction and Routing Systems},
   author       = {Wang, Zhiyuan and Aniri and Chen, Tianlong and Zhang, Yue and Shen, Heng Tao and Shi, Xiaoshuang and Xu, Kaidi},
   booktitle    = {Proceedings of the 43rd International Conference on Machine Learning (ICML)},
   series       = {Proceedings of Machine Learning Research},
+  volume       = {306},
+  pages        = {124814--124840},
   year         = {2026},
   publisher    = {PMLR},
   eprint       = {2512.01556},
   archivePrefix= {arXiv},
-  primaryClass = {cs.AI},
-  doi          = {10.48550/arXiv.2512.01556},
-  url          = {https://doi.org/10.48550/arXiv.2512.01556},
-  note         = {To appear}
+  primaryClass = {cs.AI}
 }
 
 @article{liu2026certifyrefuse,
@@ -780,22 +848,284 @@
   note         = {Survey first circulated as arXiv:2010.04050 (2020)}
 }
 
+% salem2026hgcrc: checked 2026-12-06 against the arXiv record and abstract page for
+% 2607.24562 (v1, 2026-07-27, cs.AI; four authors in this order; no journal reference).
 @article{salem2026hgcrc,
-  author  = {Salem, Murilo and B{\"o}hm, Lu{\'i}sa and Pontes, Daniel and Ferrugem, Anderson},
-  title   = {Hierarchical group-conditional conformal risk control for selective prediction in language models},
-  journal = {arXiv preprint},
-  volume  = {arXiv:2607.24562},
-  year    = {2026},
-  note    = {Preprint},
-  doi     = {10.48550/arXiv.2607.24562}
+  title        = {Hierarchical Group-Conditional Conformal Risk Control for Selective Prediction in Language Models},
+  author       = {Salem, Murilo and B{\"o}hm, Lu{\'i}sa and Pontes, Daniel and Ferrugem, Anderson},
+  journal      = {arXiv preprint},
+  year         = {2026},
+  volume       = {arXiv:2607.24562},
+  doi          = {10.48550/arXiv.2607.24562}
 }
 
+% gurram2026perfield: checked 2026-12-06 against the arXiv record and abstract page for
+% 2608.14639 (v1, 2026-07-28, cs.LG; single author Bhaskar Gurram; no journal reference).
 @article{gurram2026perfield,
-  author  = {Gurram, B.},
-  title   = {Valid per-field selective risk control for document extraction: three failure modes, a validity ladder, and when conditioning pays},
-  journal = {arXiv preprint},
-  volume  = {arXiv:2608.14639},
+  title        = {Valid Per-Field Selective Risk Control for Document Extraction: Three Failure Modes, a Validity Ladder, and When Conditioning Pays},
+  author       = {Gurram, Bhaskar},
+  journal      = {arXiv preprint},
+  year         = {2026},
+  volume       = {arXiv:2608.14639},
+  doi          = {10.48550/arXiv.2608.14639}
+}
+
+% --- 2026-12-06 additions (literature re-check before submission). Each entry was built twice,
+% --- independently, on 2026-12-06 from its primary source (arXiv record and abstract page,
+% --- Crossref, PubMed); the two builds agree on every field. The record read is named above
+% --- each entry.
+
+% yin2026calibrate: checked 2026-12-06 against the arXiv record and abstract page for
+% 2608.21748 (v1, 2026-08-22, cs.CV; five authors in this order); no journal reference or
+% related DOI on the record.
+@article{yin2026calibrate,
+  title        = {Calibrate What You {SHIP}: Post-Selection Risk Control for Verifier-Guided Text-to-Image Generation},
+  author       = {Yin, Xuanhua and Mao, Shunqi and Guo, Wei and Xu, Chuanzhi and Cai, Weidong},
+  journal      = {arXiv preprint},
+  year         = {2026},
+  volume       = {arXiv:2608.21748},
+  doi          = {10.48550/arXiv.2608.21748}
+}
+
+% guo2026session: checked 2026-12-06 against the arXiv record and abstract page for
+% 2612.03821 (v1, 2026-12-02, cs.AI; six authors in this order); no journal reference or
+% related DOI on the record.
+% arXiv prints 'Chun Tong Lei' and 'Chun Pong Lau'; taking Lei and Lau as the family names is
+% the usual reading, which arXiv does not state. The arXiv DOI resolved at doi.org on 2026-12-10.
+@article{guo2026session,
+  title        = {Whose Risk Is It? {Session-Level} Risk Control for Selective Answering When Users Rephrase After a Refusal},
+  author       = {Guo, Zhongliang and Lin, Yan and Qian, Yifei and Lei, Chun Tong and Zhao, Shuai and Lau, Chun Pong},
+  journal      = {arXiv preprint},
+  year         = {2026},
+  volume       = {arXiv:2612.03821},
+  doi          = {10.48550/arXiv.2612.03821}
+}
+
+% gan2026certified: checked 2026-12-06 against the arXiv record and abstract page for
+% 2609.34320 (v1, 2026-09-28, cs.CL; four authors in this order); no journal reference or
+% related DOI on the record.
+@article{gan2026certified,
+  title        = {Certified Selective Automation of {LLM} Agent Evaluation},
+  author       = {Gan, Chengguang and Liang, Yunhao and Zhang, Qinghao and Ni, Shiwen},
+  journal      = {arXiv preprint},
+  year         = {2026},
+  volume       = {arXiv:2609.34320},
+  doi          = {10.48550/arXiv.2609.34320}
+}
+
+% khanmohammadi2026adapt: checked 2026-12-06 against the arXiv record and abstract page for
+% 2606.15910 (v3, 2026-10-23; v1 2026-06-14; cs.CL; three authors in this order); no journal
+% reference or related DOI on the record.
+@article{khanmohammadi2026adapt,
+  title        = {Adapt or Calibrate? {How} Local Labels Buy Certified Coverage in Medical {VQA}},
+  author       = {Khanmohammadi, Reza and Thind, Kundan and Ghassemi, Mohammad M.},
+  journal      = {arXiv preprint},
+  year         = {2026},
+  volume       = {arXiv:2606.15910},
+  doi          = {10.48550/arXiv.2606.15910}
+}
+
+% khazem2026identities: checked 2026-12-06 against the arXiv record and abstract page for
+% 2610.35277 (v1, 2026-10-26, stat.ML; single author); no journal reference or related DOI
+% on the record.
+@article{khazem2026identities,
+  title        = {Identities, Not Pairs: Distribution-Free False-Accept Control for Embedding-Based Verification},
+  author       = {Khazem, Salim},
+  journal      = {arXiv preprint},
+  year         = {2026},
+  volume       = {arXiv:2610.35277},
+  doi          = {10.48550/arXiv.2610.35277}
+}
+
+% noonan2026exceedance: checked 2026-12-06 against the arXiv record and abstract page for
+% 2608.21262 (v2, 2026-10-01; v1 2026-08-21; stat.ML; single author); no journal reference
+% or related DOI on the record.
+@article{noonan2026exceedance,
+  title        = {The Exceedance Design Effect: Effective Sample Size for Thresholds under Clustering},
+  author       = {Noonan, Adam},
+  journal      = {arXiv preprint},
+  year         = {2026},
+  volume       = {arXiv:2608.21262},
+  doi          = {10.48550/arXiv.2608.21262}
+}
+
+% he2026pathosafe: checked 2026-12-06 against the Crossref record for 10.3390/bios16090518
+% (title, six authors in order, Biosensors, volume 16, issue 9, article 518, published
+% 2026-09-17). The publisher page returned HTTP 403 and was not read.
+% A second build (2026-12-06) also matched PubMed PMID 42783185.
+@article{he2026pathosafe,
+  title   = {{PathoSafe}: Sub-1 {KB} Out-of-Distribution Rejection and Cluster-Aware Certification for Point-of-Care Pathogen Biosensing},
+  author  = {He, Gaoming and Hou, Mengdi and Huang, Jianbo and Chen, Longquan and Gao, Qihuang and Lan, Bitie},
+  journal = {Biosensors},
+  volume  = {16},
+  number  = {9},
+  pages   = {518},
   year    = {2026},
-  note    = {Preprint},
-  doi     = {10.48550/arXiv.2608.14639}
+  doi     = {10.3390/bios16090518}
+}
+
+% jagesar2025sharing: checked 2026-12-06 against PubMed PMID 40768939 and the Crossref record
+% for 10.1016/j.jcrc.2025.155205 (title, fourteen authors in order, Journal of Critical Care,
+% volume 90, article 155205, December 2025; online 2025-08-06). Both sources give the authors
+% by initials only, so initials are used here.
+@article{jagesar2025sharing,
+  title   = {Sharing is caring: A systematic review of publicly available intensive care data sets},
+  author  = {Jagesar, A. R. and Dam, T. A. and Struja, T. and Sauer, C. M. and Otten, M. and Biesheuvel, L. A. and Girbes, A. R. J. and Adhikari, L. and Zhang, Z. and Faltys, M. and Rodemund, N. and Thoral, P. J. and Celi, L. A. and Elbers, P. W. G.},
+  journal = {Journal of Critical Care},
+  volume  = {90},
+  pages   = {155205},
+  year    = {2025},
+  doi     = {10.1016/j.jcrc.2025.155205}
+}
+
+% collins2024tripodai: checked 2026-12-06 against the Crossref record for 10.1136/bmj-2023-078378
+% and PubMed PMID 38626948: thirty-four authors in this order in both, BMJ, volume 385,
+% e078378, published 2024-04-16. The bmj.com page returned HTTP 403, so whether a correction
+% notice is attached to the article was not checked.
+@article{collins2024tripodai,
+  title   = {{TRIPOD+AI} statement: updated guidance for reporting clinical prediction models that use regression or machine learning methods},
+  author  = {Collins, Gary S. and Moons, Karel G. M. and Dhiman, Paula and Riley, Richard D. and Beam, Andrew L. and Van Calster, Ben and Ghassemi, Marzyeh and Liu, Xiaoxuan and Reitsma, Johannes B. and van Smeden, Maarten and Boulesteix, Anne-Laure and Camaradou, Jennifer Catherine and Celi, Leo Anthony and Denaxas, Spiros and Denniston, Alastair K. and Glocker, Ben and Golub, Robert M. and Harvey, Hugh and Heinze, Georg and Hoffman, Michael M. and Kengne, Andr{\'e} Pascal and Lam, Emily and Lee, Naomi and Loder, Elizabeth W. and Maier-Hein, Lena and Mateen, Bilal A. and McCradden, Melissa D. and Oakden-Rayner, Lauren and Ordish, Johan and Parnell, Richard and Rose, Sherri and Singh, Karandeep and Wynants, Laure and Logullo, Patricia},
+  journal = {BMJ},
+  volume  = {385},
+  pages   = {e078378},
+  year    = {2024},
+  doi     = {10.1136/bmj-2023-078378}
+}
+
+% saglam2026selective: checked 2026-12-06 against PubMed PMID 42486266 (title, five authors in
+% order, Journal of Biomedical Informatics, volume 181, article 105084, September 2026; online
+% 2026-07-22; DOI 10.1016/j.jbi.2026.105084). PubMed only; Crossref was not queried.
+@article{saglam2026selective,
+  title   = {Selective classification under imbalance in multiclass settings: A novel metric for bias-aware risk-coverage evaluation},
+  author  = {Sa{\u{g}}lam, Fatih and {\"O}zgen, {\"U}nsal and Uygun, Alper and Din{\c{c}}er, O{\u{g}}uz Salih and Albayrak, Canan},
+  journal = {Journal of Biomedical Informatics},
+  volume  = {181},
+  pages   = {105084},
+  year    = {2026},
+  doi     = {10.1016/j.jbi.2026.105084}
+}
+
+% zhan2026peer: checked 2026-12-06 against PubMed PMID 41571171 (title, three authors in order,
+% Journal of Biomedical Informatics, volume 175, article 104988, March 2026; online 2026-01-20;
+% DOI 10.1016/j.jbi.2026.104988). PubMed only; Crossref was not queried.
+@article{zhan2026peer,
+  title   = {{PEER}: Towards reliable and efficient inference via Patience-Based Early Exiting with Rejection},
+  author  = {Zhan, Zaifu and Zhou, Shuang and Zhang, Rui},
+  journal = {Journal of Biomedical Informatics},
+  volume  = {175},
+  pages   = {104988},
+  year    = {2026},
+  doi     = {10.1016/j.jbi.2026.104988}
+}
+
+% peluso2024deep: checked 2026-12-06 against PubMed PMID 38101690 (title, seventeen authors in
+% order, Journal of Biomedical Informatics, volume 149, article 104576, January 2024; online
+% 2023-12-13; DOI 10.1016/j.jbi.2023.104576). PMID 38101690 is the paper titled 'Deep learning
+% uncertainty quantification for clinical text classification'. Author names follow PubMed's
+% indexing (fourth author indexed as family name Yusof, given names Jamaludin Mohd). PubMed
+% only; Crossref was not queried.
+@article{peluso2024deep,
+  title   = {Deep learning uncertainty quantification for clinical text classification},
+  author  = {Peluso, Alina and Danciu, Ioana and Yoon, Hong-Jun and Yusof, Jamaludin Mohd and Bhattacharya, Tanmoy and Spannaus, Adam and Schaefferkoetter, Noah and Durbin, Eric B. and Wu, Xiao-Cheng and Stroup, Antoinette and Doherty, Jennifer and Schwartz, Stephen and Wiggins, Charles and Coyle, Linda and Penberthy, Lynne and Tourassi, Georgia D. and Gao, Shang},
+  journal = {Journal of Biomedical Informatics},
+  volume  = {149},
+  pages   = {104576},
+  year    = {2024},
+  doi     = {10.1016/j.jbi.2023.104576}
+}
+
+% --- 2026-12-10 additions: keys used by the rewritten text, or held as optional pointers, that
+% --- had no entry. Each was built on 2026-12-10 from the primary source named above it.
+
+% yu2026governing: checked 2026-12-10 against the Crossref record for 10.3390/healthcare14213736
+% and PubMed PMID 43028756 (PMC13762715): title and nine authors in this order in both, journal
+% Healthcare (PubMed: Healthcare (Basel)), volume 14, issue 21, published 2026-11-03. The article
+% number 3736 is from Crossref; the PubMed record read here carried no pagination. The publisher
+% page was not read.
+@article{yu2026governing,
+  title   = {Governing Clinical {AI} Deployment: A Mathematical Framework for Transparency-Dependent Autonomy},
+  author  = {Yu, Yunguo and Collaco, Bernardo Gabriele and Prabha, Srinivasagam and Haider, Syed Ali and Malena, Carina Rosa and Parte, Yogesh and Wood, Nadia G. and Leibovich, Bradley C. and Forte, Antonio Jorge},
+  journal = {Healthcare},
+  volume  = {14},
+  number  = {21},
+  pages   = {3736},
+  year    = {2026},
+  doi     = {10.3390/healthcare14213736}
+}
+
+% park2022pac: checked 2026-12-10 against the NeurIPS proceedings page
+% proceedings.neurips.cc/paper_files/paper/2022/hash/f7bc3ee2dade037a4d2f9e85f4519370-Abstract-Conference.html
+% (title, four authors in this order, 'Advances in Neural Information Processing Systems 35
+% (NeurIPS 2022) Main Conference Track', DOI 10.52202/068431-2748), the Crossref record for that
+% DOI (same title and authors, pages 37920-37931, 2022) and the arXiv record 2207.02440 (v2,
+% cs.LG, comment 'Accepted to NeurIPS 2022'). The pages are from Crossref only; the proceedings
+% page shows none.
+@inproceedings{park2022pac,
+  title        = {{PAC} Prediction Sets for Meta-Learning},
+  author       = {Park, Sangdon and Dobriban, Edgar and Lee, Insup and Bastani, Osbert},
+  booktitle    = {Advances in Neural Information Processing Systems 35 (NeurIPS 2022)},
+  pages        = {37920--37931},
+  year         = {2022},
+  doi          = {10.52202/068431-2748},
+  eprint       = {2207.02440},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.LG}
+}
+
+% xiang2026accuracy: checked 2026-12-10 against the arXiv record for 2611.23781 (v1, 2026-11-18,
+% cs.CV; three authors in this order; no comment, journal reference or related DOI on the
+% record). A Crossref title search on 2026-12-10 (first three hits) found no published version.
+% The arXiv DOI resolves at doi.org. The abstract page was not read separately. arXiv only.
+@article{xiang2026accuracy,
+  title        = {When accuracy hides risk: risk-controlled confirmation of the critical view of safety under expert disagreement},
+  author       = {Xiang, Bowen and Yu, Xiao and Xu, Mingze},
+  journal      = {arXiv preprint},
+  year         = {2026},
+  volume       = {arXiv:2611.23781},
+  doi          = {10.48550/arXiv.2611.23781}
+}
+
+% hajishafiezahramini2026trust: checked 2026-12-10 against the arXiv record for 2609.00300 (v1,
+% 2026-08-31, cs.CV; five authors in this order; no comment, journal reference or related DOI on
+% the record). A Crossref title search on 2026-12-10 (first three hits) found no published
+% version. arXiv prints the last author as 'Oscar Meruvia Pastor'; taking 'Meruvia Pastor' as the
+% family name is a reading that arXiv does not state. The arXiv DOI resolves at doi.org. The
+% abstract page was not read separately. arXiv only.
+@article{hajishafiezahramini2026trust,
+  title        = {{TRUST}: Threshold-Recalibrated Uncertainty-Safe Training for Certified Dismissal in Breast Cancer Screening},
+  author       = {Hajishafiezahramini, Parham and Hamilton, Matthew and Kendall, Edward and Doyle, Gregory and Meruvia Pastor, Oscar},
+  journal      = {arXiv preprint},
+  year         = {2026},
+  volume       = {arXiv:2609.00300},
+  doi          = {10.48550/arXiv.2609.00300}
+}
+
+% ramdas2023gametheoretic: checked 2026-12-10 against the Crossref record for 10.1214/23-STS894
+% (title, four authors in this order, Statistical Science, volume 38, issue 4, pages 576-601,
+% published 2023-11-01). Crossref only; the publisher page was not read. Held as an optional
+% pointer.
+@article{ramdas2023gametheoretic,
+  title   = {Game-Theoretic Statistics and Safe Anytime-Valid Inference},
+  author  = {Ramdas, Aaditya and Gr{\"u}nwald, Peter and Vovk, Vladimir and Shafer, Glenn},
+  journal = {Statistical Science},
+  volume  = {38},
+  number  = {4},
+  pages   = {576--601},
+  year    = {2023},
+  doi     = {10.1214/23-STS894}
+}
+
+% hendrickx2024reject: checked 2026-12-10 against the Crossref record for
+% 10.1007/s10994-024-06534-x (title, five authors in this order, Machine Learning, volume 113,
+% issue 5, pages 3073-3110, print issue May 2024, online 2024-03-29). Crossref only; the
+% publisher page was not read. Held as an optional pointer.
+@article{hendrickx2024reject,
+  title   = {Machine learning with a reject option: a survey},
+  author  = {Hendrickx, Kilian and Perini, Lorenzo and Van der Plas, Dries and Meert, Wannes and Davis, Jesse},
+  journal = {Machine Learning},
+  volume  = {113},
+  number  = {5},
+  pages   = {3073--3110},
+  year    = {2024},
+  doi     = {10.1007/s10994-024-06534-x}
 }
