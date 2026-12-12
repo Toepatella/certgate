@@ -1225,6 +1225,16 @@ integer AND the hand-verified replicate-0 2x2 reproduces (reason=self-check-fail
 rates and counts only — the panel bootstraps no sensitivity statistic, so this table carries
 NO intervals, and every emitted object leads with the panel's own POST_HOC label.
 
+**Companion: `experiments/boundary_level.py`** (post-hoc, 2026-12-12) → `experiments/boundary-level/`.
+Measures the level of the betting test with the null exactly at its boundary, `E[Z] = alpha`, where every
+certificate is wrong; the validity grid cannot show this because its true error sits far below 10%. Frozen
+before the run: both budgets; n in {50, 74, 83, 160}; the summary laws and the three hospital laws named in the
+module docstring; 400,000 repetitions per single-test cell and 20,000 per 23-threshold walk; seed 20261206. The
+summary-law cells repeat a check first run on 2026-12-06; the hospital laws were added here before they had been
+run. Report the highest rate over all cells, whatever it is, and the control, which must break the level.
+Imports constants and decides nothing. CLI: `python -m experiments.boundary_level --out DIR`; pinned by
+`tests/test_boundary_level.py`.
+
 **Companions: the 2026-10-29 post-hoc sidecars** (PIN AMENDMENT 2026-10-29). Each corrects or
 re-scores a released number WITHOUT touching it: it writes only into its own NEW directory,
 carries a POST-HOC README and a `_run` stamp, refuses to write into any released `out*/`
