@@ -1,5 +1,4 @@
-"""Nothing released describes one hospital or a handful of patients
-(SPEC "Public-release rule")."""
+"""Nothing released describes one hospital or a handful of patients."""
 
 import copy
 import json
@@ -10,6 +9,7 @@ import numpy as np
 import pytest
 
 from experiments import release_rule as rr
+from experiments.common import read_csv
 
 REPO = os.path.dirname(rr.EXP_DIR)
 
@@ -127,31 +127,25 @@ def test_subgroup_mask_hides_small_counts_and_what_gives_them_away():
 
 
 def test_released_subgroups_give_no_small_count_by_arithmetic():
-    import csv
-    for d in ("out-rev2", "out-subgroups"):
-        with open(os.path.join(rr.EXP_DIR, d, "EICU_subgroups.csv"),
-                  encoding="utf-8", newline="") as fh:
-            rows = list(csv.DictReader(fh))
-        with open(os.path.join(rr.EXP_DIR, d, "EICU_pooled.csv"),
-                  encoding="utf-8", newline="") as fh:
-            total = {(r["replicate"], c): int(r[c]) for r in csv.DictReader(fh)
-                     if r["alpha"] == "0.1" for c in ("n_target", "n_answered")}
-        groups = {}
-        for r in rows:
-            groups.setdefault((r["replicate"], r["dim"]), []).append(r)
-            if r["n"] and r["n_answered"]:
-                left = int(r["n"]) - int(r["n_answered"])
-                assert not 0 < left <= 10, r
-                for k in ("answered_err_rate", "answered_pos_rate"):
-                    if r[k] not in ("", "masked"):
-                        assert not 0 < round(float(r[k])
-                                             * int(r["n_answered"])) <= 10, r
-        for (rep, dim), grp in groups.items():
-            if dim == "gender":                      # the declared exception
-                continue
-            for col, tot in (("n", "n_target"), ("n_answered", "n_answered")):
-                left = total[rep, tot] - sum(int(r[col] or 0) for r in grp)
-                assert left == 0 or left > 10, (d, rep, dim, col, left)
+    rows = read_csv("out/EICU_subgroups.csv")
+    total = {(r["replicate"], c): int(r[c])
+             for r in read_csv("out/EICU_pooled.csv", alpha="0.1")
+             for c in ("n_target", "n_answered")}
+    groups = {}
+    for r in rows:
+        groups.setdefault((r["replicate"], r["dim"]), []).append(r)
+        if r["n"] and r["n_answered"]:
+            assert not 0 < int(r["n"]) - int(r["n_answered"]) <= 10, r
+            for k in ("answered_err_rate", "answered_pos_rate"):
+                if r[k] not in ("", "masked"):
+                    assert not 0 < round(float(r[k])
+                                         * int(r["n_answered"])) <= 10, r
+    for (rep, dim), grp in groups.items():
+        if dim == "gender":                      # the declared exception
+            continue
+        for col, tot in (("n", "n_target"), ("n_answered", "n_answered")):
+            left = total[rep, tot] - sum(int(r[col] or 0) for r in grp)
+            assert left == 0 or left > 10, (rep, dim, col, left)
 
 
 @pytest.mark.parametrize("name, text", [

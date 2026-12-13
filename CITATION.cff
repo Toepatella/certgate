@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
-title: "CertGate: finite-sample certified selective prediction for multi-site clinical risk models, with label-shift robustness and explainable abstention"
+title: "CertGate: a hospital-level certificate for the error of answer-or-defer clinical prediction models"
 authors:
   - family-names: "Zhang"
     given-names: "Tony"
@@ -18,11 +18,10 @@ keywords:
   - distribution-free uncertainty quantification
   - cluster-robust inference
   - label shift
-  - explainable abstention
   - clinical risk prediction
 preferred-citation:
   type: article
-  title: "CertGate: finite-sample certified selective prediction for multi-site clinical risk models, with label-shift robustness and explainable abstention"
+  title: "Hospital-level finite-sample certification of answered-case error for selective clinical prediction models, with an evaluation in 207 intensive-care hospitals"
   authors:
     - family-names: "Zhang"
       given-names: "Tony"

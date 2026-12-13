@@ -1,5 +1,10 @@
 # EICU-PROTOCOL — frozen real-data protocol (eICU-CRD v2.0)
 
+> **Note, 2026-12-13.** This protocol names files that were later removed or merged: `SPEC.md`, `fixture_etl.py` and
+> the folders `experiments/out-*`. The saved results are now all in `experiments/out/`, and the scored predictions in
+> `experiments/out/predictions.md`. No rule, constant, prediction or criterion below has changed. Commits after
+> 2026-07-30 have new IDs since the public history was cleaned on 2026-12-12; `ea08c9f` is now `bba8b4b`.
+
 Companion to `SPEC.md` § *Real-data protocol (eICU-CRD v2.0)*, which is the binding engineering
 contract for `experiments/eicu_mock.py`, `experiments/eicu_etl.py`, `experiments/run_eicu.py` and
 `tests/test_eicu_mock.py`. This document is the scientific half: the cohort, the label, the feature

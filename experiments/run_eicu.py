@@ -71,7 +71,7 @@ EICU_FORBIDDEN_OUT_KEYS = ("stay_id", "patient_id", "admission_id", "site_raw",
                            "comparator_predicted_mortality", "split_idx")
 # This tuple is APPEND-ONLY. A new section goes last so that no section written
 # before it moves, which is what keeps every EICU-SUMMARY.md already on disk --
-# experiments/out/ and out-sens/ included -- parseable and preserved.
+# parseable and preserved.
 # _write_summary emits only the names listed here (else: continue), so a block
 # added to _certification_blocks without this edit is dropped with no error.
 EICU_SUMMARY_SECTIONS = ("EICU-PREFLIGHT", "EICU-PREDICTIONS",
