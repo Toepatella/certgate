@@ -205,8 +205,6 @@ EICU_TOP_GAP_FEATURES = 10       # abstention_gap_ranking depth (settles P4)
 EICU_TIMING_UNVERIFIED = ("activetx", "thrombolytics", "graftcount",
                           "electivesurgery", "ventday1", "oobventday1",
                           "oobintubday1", "ima", "midur")
-EICU_PALETTE = ("#4477aa", "#cc6677", "#ee8866", "#228833", "#aa3377",
-                "#66ccee")
 
 _SUMMARY_BLOCK_RE = re.compile(r"^## (EICU-[A-Z]+)[^\n]*\n(```json\n.*?\n```)",
                                re.S | re.M)
@@ -1214,10 +1212,6 @@ def _failure_criteria(pooled_rows, site_counts, n_replicates):
     }
 
 
-
-
-
-
 def _los_under_24h_summary(los_rows):
     """Replicate means of the sub-24 h counts (scalars only, aggregate gate)."""
     def _mean_frac(num, den):
@@ -1732,10 +1726,6 @@ def _spearman(a, b):
     rb -= rb.mean()
     den = float(np.sqrt((ra ** 2).sum() * (rb ** 2).sum()))
     return round(float((ra * rb).sum() / den), 6) if den > 0 else None
-
-
-
-
 
 
 def _certification_blocks(payload):
