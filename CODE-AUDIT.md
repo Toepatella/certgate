@@ -1350,7 +1350,8 @@ Rec. 17 line and recommended action 17 (the multi-site q bootstrap), V8 ("closer
 ### Errata — released artifacts that keep a wrong number or note
 
 The files below are byte-frozen and stay as released. A corrected value is given only where it is read from
-released data or a post-hoc sidecar.
+released data or a post-hoc sidecar. (2026-12-12: the eICU files were masked once since; see
+`experiments/hospital-summary/README.md`.)
 
 1. **`experiments/out/E6_composition.json`**, `composition.bbse_true_class` (BBSE-1). `positive_fraction` 0.0858
    (0.0857576903) and `expected_n_positive` 2,170.87 were computed with the `S_aux` prior. With the training

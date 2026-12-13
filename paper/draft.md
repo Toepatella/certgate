@@ -145,13 +145,13 @@ Intervals on rates are exact (Clopper-Pearson) 95% intervals [@clopperpearson193
 
 ## Software and AI-assisted code
 
-The analysis code was written and edited with a large language model (Anthropic Claude) as a coding assistant, to the author's specification, and verified by the author through tests, fixed constants and byte-identical regeneration. <!--D:D-ai-code--> Every eICU pipeline write passes a check refusing record-level output.
+The analysis code was written and edited with a large language model (Anthropic Claude) as a coding assistant, to the author's specification, and verified by the author through tests, fixed constants and byte-identical reruns. <!--D:D-ai-code--> Every released eICU output passes a check refusing record-level or hospital-level content.
 
 # 4 Results
 
 ## Participants
 
-Of 200,859 stays, 164,322 first stays at 207 hospitals formed the cohort, with 14,603 in-hospital deaths (Table 1). The cohort's mortality was 0.0889. The model is a retrospective day-1 instrument: 30.0% of stays, and 30.6% of stays ending in death, left intensive care before hour 24 (post hoc), so no real-time answer would have existed for them. <!--D:D-day1-instrument--> Across the 207 hospitals, the per-hospital mean share of missing values over the imputable predictor columns, before imputation, averaged 0.23 (median 0.20; maximum 0.89). Four blood-gas values were unrecorded on 78% of stays, and 6,919 stays had no day-1 APACHE row. In all, 3,996 patient identifiers appeared at more than one hospital (share 0.029, a lower bound); they were left unfiltered because a filter would be correlated with hospital. <!--D:D-cross-hospital-patients-->
+Of 200,859 stays, 164,322 first stays at 207 hospitals formed the cohort, with 14,603 in-hospital deaths (Table 1). The cohort's mortality was 0.0889. The model is a retrospective day-1 instrument: 30.0% of stays, and 30.6% of stays ending in death, left intensive care before hour 24 (post hoc), so no real-time answer would have existed for them. <!--D:D-day1-instrument--> Across the 207 hospitals, the per-hospital mean share of missing values over the imputable predictor columns, before imputation, averaged 0.23 (median 0.20). Four blood-gas values were unrecorded on 78% of stays, and 6,919 stays had no day-1 APACHE row. In all, 3,996 patient identifiers appeared at more than one hospital (share 0.029, a lower bound); they were left unfiltered because a filter would be correlated with hospital. <!--D:D-cross-hospital-patients-->
 
 ## The certificate
 
@@ -161,7 +161,7 @@ Scored on its own 24 held-out hospitals, $R_M$ averaged 0.0478 over the 20 re-sp
 
 ## Dispersion across hospitals
 
-Applied to each held-out hospital, the certificates reached 477 of 480 hospital pools (Figure 3), where error among answered stays had median 0.0448 and interdecile range 0.0188 to 0.0776. The certificate bounds an average over the hospital population, not any single hospital: 7 of 477 pools, on two hospitals, clearly exceeded 10%, with a maximum error of [withheld]. <!--D:D-population-average--> The rate, 0.0147, has a nominal exact 95% interval of 0.0059 to 0.030: the 477 pools are 184 hospitals recurring across re-splits. [Two hospitals; details withheld 2026-12-12.]
+Applied to each held-out hospital, the certificates reached 477 of 480 hospital pools (Figure 3), where error among answered stays had median 0.0448 and interdecile range 0.0188 to 0.0776. The certificate bounds an average over the hospital population, not any single hospital: 7 of 477 pools, on two hospitals, clearly exceeded 10%; three pools had error above 20%. <!--D:D-population-average--> The rate, 0.0147, has a nominal exact 95% interval of 0.0059 to 0.030: the 477 pools are 184 hospitals recurring across re-splits. All seven pools held 100 to 249 records.
 
 ## What is deferred
 
@@ -392,13 +392,14 @@ Analyses added after the data were read are labelled post hoc and listed in Tabl
 | Exact intervals on simulation rates marked post hoc | after the results | per-draw counts in `experiments/out/` | none |
 | Settlement of the seven predictions (Table S6) | after | `experiments/out-settled/EICU-PREDICTIONS-SETTLED.md` | none |
 | Correction: one prediction's pre-declared comparison values were mis-quoted | after; dated erratum | `EICU-PROTOCOL.md` | none; verdict unchanged |
+| Hospital pools grouped by size (Figure 3), from the per-hospital table the protocol lists, which is not released | after | `experiments/hospital-summary/` | none |
 | Secondary mode: added floor of ten auxiliary hospitals per outcome class | after the results | `certgate/shift.py` | none |
 | Betting test with the true mean exactly at the budget (part A) | after the results | `experiments/boundary-level/` | none |
 | Secondary mode: simulation check of its four intervals (part C) | after | `experiments/out-bbse-probe/` | none |
 
 ## H. Extended eICU results
 
-**Table S4. Operating characteristics among answered stays, 20 eICU re-splits (post hoc).** Derived from the released calibration-panel file at the model's 0.5 threshold; published-split counts TP 57 / FP 6 / FN 537 / TN 12,364. FNR: false-negative rate.
+**Table S4. Operating characteristics among answered stays, 20 eICU re-splits (post hoc).** Derived from the released calibration-panel file at the model's 0.5 threshold. FNR: false-negative rate.
 
 | Scope | Metric | Min | Median | Max |
 |---|---|---|---|---|
@@ -438,7 +439,7 @@ In simulation with four equally informative predictors the statistic had no stab
 
 ## I. Reproducibility and AI-assisted code
 
-Every result regenerates from the released code under the environment pinned in `requirements.txt`; identical inputs give byte-identical certificates on the same platform. Every write of the eICU pipeline passes a gate that refuses record-level keys and arrays longer than 512 elements. Without data credentials a reader can regenerate every simulation figure and table, the derivations from released aggregates (Tables S4, S7 and S8; Figure S1), and a pipeline run on mock data with the eICU schema. The eICU results need credentialed data.
+Every result regenerates from the released code under the environment pinned in `requirements.txt`; identical inputs give byte-identical certificates on the same platform. Every write of the eICU pipeline passes a gate that refuses record-level keys and arrays longer than 512 elements. What is released must also pass `experiments/release_rule.py`: no row, value or plotted point describes one hospital, and counts of 1 to 10 patients are masked. Two exceptions remain: counts of right and wrong predictions over a whole 24-hospital pool, and the number of stays with unrecorded sex, which subtraction gives. Some subgroup rates are masked for the same reason, so the means of Table 3 regenerate only with data credentials. Without data credentials a reader can regenerate every simulation figure and table, the derivations from released aggregates (Tables S4, S7 and S8; Figures 3 and S1), and a pipeline run on mock data with the eICU schema. The eICU results need credentialed data.
 
 The processing order of the calibration hospitals comes from a generator seeded by the protocol seed and the budget; the software also passes a mode index and a hashed analysis tag, both fixed in advance. A fresh order is drawn for each threshold tested, in the sequence the walk tests them. Another seed could move the deployed threshold, but not the validity. No outcome data and no target identifier enter the seed (`certgate/certify.py:83-107,151-166,172-193`). The walk order is a default sort of the mean per-hospital summaries on the auxiliary hospitals (`certgate/certify.py:149`), so ties in the estimated margin follow the sorting routine's default order; no explicit rule is set.
 
@@ -491,7 +492,7 @@ This study was not registered with a third-party registry. The protocol was comm
 
 # Data availability
 
-The analysis code, the protocol and the aggregate outputs are public in the repository named under Code availability, and so is the manuscript source. The eICU Collaborative Research Database v2.0 is not openly available and cannot be redistributed by the author [@pollard2019eicudb]. PhysioNet grants credentialed access (https://physionet.org/content/eicu-crd/2.0/) to any researcher who completes the required human-subjects training and signs the data use agreement [@pollard2019eicudb; @pollard2026physionet]. As the author's own policy under that agreement, files derived from individual records are treated the same way, so only aggregate outputs are released. They include per-hospital rows under the database's pseudonymous codes, some for very small pools. <!--AUTHOR: ask PhysioNet whether per-hospital rows with hospital attributes and pools under 10 stays may be public; the draft email is in emails-to-send.md--> The simulated cohorts regenerate from the public code.
+The analysis code, the protocol and the aggregate outputs are public in the repository named under Code availability, and so is the manuscript source. The eICU Collaborative Research Database v2.0 is not openly available and cannot be redistributed by the author [@pollard2019eicudb]. PhysioNet grants credentialed access (https://physionet.org/content/eicu-crd/2.0/) to any researcher who completes the required human-subjects training and signs the data use agreement [@pollard2019eicudb; @pollard2026physionet]. As the author's own policy under that agreement, files derived from individual records are treated the same way, so only aggregate outputs are released. No released row, value or plotted point describes a single hospital, and counts of 1 to 10 patients are masked, with the exceptions listed in the supplement, part I. <!--AUTHOR: true of this version; the earlier public copies (GitHub history, Zenodo versions) still hold hospital rows until you remove them--> The simulated cohorts regenerate from the public code.
 
 # Code availability
 
@@ -511,7 +512,7 @@ During the preparation of this work the author used large language models (Anthr
 
 **Figure 2. The certificate on eICU over 20 hospital-disjoint re-splits of one cohort.** (a) Certify rate and, at the 10% budget, mean answered fraction on the held-out pools; compare Figure 4a. (b) The certified hospital average, $R_M$, of each re-split's 10%-budget certificate on its held-out hospitals, with the 10% budget (dotted) and, for reference only, the 5% budget (dashed), at which no certificate was issued. (c) For the same certificates, the share of held-out hospitals with error among answered stays above 10%; mean 0.027, not bounded by the certificate.
 
-**Figure 3. Hospital pools on eICU at the 10% budget.** (a) Error among answered stays in each held-out hospital pool over the 20 re-splits of one cohort, against pool size (logarithmic scale). Of the 477 pools, 13 lie above 10%, on six hospitals ([pool sizes withheld]); eight are on the two hospitals carrying all seven clear exceedances (triangles). The certificate bounds none of them. <!--label:D-population-average--> (b) Answered fraction on the same pools; two of the triangles coincide.
+**Figure 3. Hospital pools on eICU at the 10% budget, grouped by size.** (a) Error among answered stays in the held-out hospital pools of the 20 re-splits of one cohort. Boxes are the middle half of the pools, black lines medians, and vertical lines the 10th to 90th percentiles; every group holds at least 27 hospitals. Of the 477 pools, 13 lie above 10%, on six hospitals, and seven clearly exceed it, on two. The certificate bounds none of them. <!--label:D-population-average--> (b) Answered fraction in the same pools. No single hospital is shown.
 
 **Figure 4. Alternative bounds and stress checks in simulation.** (a) Certify rate against simulated hospitals in total, one plot per bound; solid lines with dots are the 10% budget, dashed lines with open squares the 5%. A dot inside a square means the two budgets coincide: Hoeffding is at zero throughout, and Student-t and the hospital bootstrap certify throughout. The betting-test curves come from this comparison's own draws, not the default-pipeline sweep of Supplementary Table S3. (b) Certify rate and share of certificates above the budget, against label noise; the dashed black line is the permitted 5%; at the highest noise the two nearly coincide (certify rate 0.02). (c) Certify rate and mean answered fraction for the logistic, gradient-boosted and predictor-denied models. Points summarise 200 draws (b: 300).
 
@@ -565,7 +566,7 @@ During the preparation of this work the author used large language models (Anthr
 
 | Dimension | Level | Mean records | Answered fraction (mean) | Answered fraction (minimum) | Error among answered stays (mean; maximum) | Cells above 10% (of cells with an error rate)^a^ |
 |----|-----|---|---|---|-----|----|
-| age band | 18–44 | 2,840 | 0.9631 | 0.9203 | 0.0193; 0.0281 | 0 of 20 |
+| age band | 18–44 | 2,840 | 0.9631 | 0.9203 | 0.0194; 0.0281 | 0 of 20 |
 | age band | 45–64 | 6,555 | 0.9192 | 0.8608 | 0.0391; 0.0491 | 0 of 20 |
 | age band | 65–74 | 4,375 | 0.8875 | 0.8063 | 0.0497; 0.0637 | 0 of 20 |
 | age band | 75+ | 5,498 | 0.8208 | 0.6885 | 0.0750; 0.0897 | 0 of 20 |
@@ -581,7 +582,7 @@ During the preparation of this work the author used large language models (Anthr
 | admit source | Operating Room | 1,691 | 0.9642 | 0.8950 | 0.0261; 0.0354 | 0 of 20 |
 | admit source | Acute Care/Floor | 416 | 0.8582 | 0.6880 | 0.0599; 0.1085 | 1 of 20 |
 | admit source | Floor | 1,624 | 0.7962 | 0.6826 | 0.0747; 0.0994 | 0 of 20 |
-| admit source | Other Hospital | 292 | 0.8053 | 0.7017 | 0.0660; 0.1056 | 1 of 17 |
+| admit source | Other Hospital | 292 | 0.8054 | 0.7017 | 0.0660; 0.1056 | 1 of 17 |
 | admit source | Step-Down Unit | 246 | 0.7396 | 0.6135 | 0.0840; 0.1203 | 6 of 17 |
 | APACHE day-1 row | present | 18,539 | 0.8862 | 0.7947 | 0.0478; 0.0575 | 0 of 20 |
 | APACHE day-1 row | absent | 728 | 0.9910 | 0.9492 | 0.0506; 0.0917 | 0 of 20 |

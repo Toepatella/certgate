@@ -19,3 +19,6 @@ with a `_run` block: UTC, git sha, sha256 of every input). Tally: 3 confirmed
 printed in both files; P3's modal-reason clause is reported as it came out.
 The script refuses to write under any frozen output directory and never
 targets `EICU-SUMMARY.md`, whose section list is an append-only pin.
+
+**Note, 2026-12-12.** The script now reads `../hospital-summary/EICU_hospital_summary.json` in place of the
+per-hospital table. The verdicts are unchanged; the recorded hashes are of the files before masking.

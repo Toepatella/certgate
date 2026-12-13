@@ -34,6 +34,7 @@ from certgate.model import Head
 from experiments import derive_fixpass_numbers as dfn
 from experiments import settle_predictions as sp
 from experiments import rescore_e9a as e9a
+from experiments.release_rule import outcome_rows
 from experiments import probe_bbse_coverage as probe
 from experiments.run_synthetic import _rm_on_pool
 
@@ -313,7 +314,8 @@ def test_settle_p3_rule_reads_per_site_pools_and_both_rungs():
     row the reason cell names the modes that did not back the deployed tau,
     and BBSE certified-not-covering also fires the rule."""
     pooled = _released("out", "EICU_pooled.csv")
-    per_site = _released("out", "EICU_per_site.csv")
+    per_site = outcome_rows(_released("hospital-summary",
+                                      "EICU_hospital_summary.json"))
     clauses, verdict, extra = sp.settle_p3(pooled, per_site)
     assert verdict == "confirmed" and clauses[2]["met"]
     share3 = extra["per_replicate"][3]["bbse_declined_share"]
@@ -491,9 +493,9 @@ def test_p2_registered_basis_vs_settling_statistic():
             sum(v < 0.055 for v in vals)) == (11, 2, 18)
     mean = float(np.mean(vals))
     assert round(mean, 4) == 0.0271 and 0.02 < mean < 0.055
-    dep = [r for r in _released("out", "EICU_per_site.csv")
-           if r["alpha"] == "0.1" and r["certified"] == "True"]
-    assert (len(dep), sum(r["hard"] == "True" for r in dep)) == (477, 7)
+    dep = _released("hospital-summary",
+                    "EICU_hospital_summary.json")["budgets"]["0.1"]
+    assert (dep["n_pools_certified"], dep["n_clearly_above"]) == (477, 7)
 
 
 # --------------------------------------------------------------- E9 arm A

@@ -85,3 +85,7 @@ paper/figures/
 # (2026-09-04; the cover letter is removed from the index with git rm --cached)
 paper/cover-letter.md
 paper/response-notes.md
+
+# Hospital-level eICU rows never leave this computer (SPEC "Public-release rule").
+eicu-private/
+EICU_per_site*

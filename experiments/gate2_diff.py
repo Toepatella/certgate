@@ -56,7 +56,9 @@ FROZEN_DIRS = ("out", "out-panel", "out-sens", "out-subgroups",
 BYTE_IDENTICAL_CSV = ("EICU_pooled.csv", "EICU_attrition.csv",
                       "EICU_reliability.csv")
 # Tables that gained appended columns: projected onto the old header first.
-PROJECTED_CSV = ("EICU_comparator.csv", "EICU_per_site.csv")
+# EICU_per_site.csv was compared too until it left the release (2026-12-12,
+# SPEC "Public-release rule"); the shipped report still lists that comparison.
+PROJECTED_CSV = ("EICU_comparator.csv",)
 # JSON documents with no appended key: whole-document value identity.
 FULL_JSON = ("EICU_certificate.json", "EICU_reliability_panel.json")
 # JSON documents that gained appended keys: projected onto the old key tree.

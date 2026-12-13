@@ -274,7 +274,7 @@ def test_assert_no_leak_columns_raises_when_a_leak_is_reintroduced():
     for reintroduced in ("diedinhospital", "apv_diedinhospital",
                          "apv_diedinhospital__missing",
                          "actualhospitalmortality", "hospitalid",
-                         "hospitalid=420", "aps_apachescore"):
+                         "hospitalid=1", "aps_apachescore"):
         with pytest.raises(etl.EicuError, match="leak-column-in-features"):
             etl.assert_no_leak_columns(names + [reintroduced])
 

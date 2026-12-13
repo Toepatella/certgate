@@ -3,7 +3,7 @@
 The adversarial panel's action list asks for a few dozen quantities that were
 never printed but are all recoverable from released artifacts: the head's own
 discrimination over the twenty re-splits, the three-way composition on the
-published split, the two hospitals behind the seven hard violations, the
+published split, how many hospitals are behind the seven hard violations, the
 eight subgroup cells over budget, the coefficient-free driver contrast, the
 exact intervals on small counts, the replication count of every synthetic
 arm. This file derives them all in one place, from the released files alone,
@@ -52,6 +52,7 @@ from certgate.certify import margin_floor
 from certgate.constants import ALPHA_LADDER, DELTA
 from experiments.run_synthetic import (SHIFT_BASE, _existing_summary_blocks,
                                        _rate_ci95)
+from experiments.release_rule import MASKED, outcome_rows
 from experiments.run_eicu import _write_json
 from experiments.panel_confusion_tables import derive as _confusion_tables
 
@@ -81,7 +82,7 @@ INPUTS = dict(
     panel="out/EICU_reliability_panel.json",
     pooled="out/EICU_pooled.csv",
     certificate="out/EICU_certificate.json",
-    per_site="out/EICU_per_site.csv",
+    hospital_summary="hospital-summary/EICU_hospital_summary.json",
     diagnostics="out/EICU_diagnostics.json",
     preflight="out/EICU_preflight.json",
     attrition="out/EICU_attrition.csv",
@@ -192,8 +193,10 @@ def _read_json(path):
 
 
 def _f(cell):
-    """CSV cell -> float, with blanks read as None (suppressed), never 0."""
-    return None if cell in ("", None) else float(cell)
+    """CSV cell -> float, with blanks read as None (suppressed), never 0, and
+    a rate the release rule masks read as NaN, so no mean over it is printed."""
+    return (None if cell in ("", None) else float("nan") if cell == MASKED
+            else float(cell))
 
 
 def _stats(vals, dp=4):
@@ -350,41 +353,19 @@ def _finish_three_way(section, panel, cert):
     return section
 
 
-def dispersion_section(per_site):
-    rows = [r for r in per_site if r["alpha"] == "0.1"]
-    certified = [r for r in rows if r["certified"] == "True"]
-    hard = [r for r in certified if r["hard"] == "True"]
-    by_site = {}
-    for r in certified:
-        by_site.setdefault(r["site"], []).append(r)
-    hosp = {}
-    for site in sorted({r["site"] for r in hard}):
-        app = by_site[site]
-        hosp[site] = dict(
-            appearances=len(app),
-            n_hard=sum(1 for r in app if r["hard"] == "True"),
-            n_target=int(app[0]["n_target"]),
-            beds=app[0]["numbedscategory"], teaching=app[0]["teachingstatus"],
-            region=app[0]["region"],
-            coverage_range=[min(float(r["coverage"]) for r in app),
-                            max(float(r["coverage"]) for r in app)],
-            answered_err_range=[
-                min(float(r["answered_err_rate"]) for r in app),
-                max(float(r["answered_err_rate"]) for r in app)])
-    errs = [float(r["answered_err_rate"]) for r in certified
-            if r["answered_err_rate"] not in ("", None)]
-    reasons = {}
-    for r in rows:
-        if r["certified"] != "True":
-            reasons[r["reason"]] = reasons.get(r["reason"], 0) + 1
-    return dict(pools=len(rows), certified=len(certified),
-                refused=reasons,
-                hard=_ci(len(hard), len(certified)),
-                hospitals_with_hard_violations=hosp,
-                answered_err=dict(median=round(float(np.median(errs)), 4),
-                                  p10=round(float(np.percentile(errs, 10)), 4),
-                                  p90=round(float(np.percentile(errs, 90)), 4),
-                                  max=round(float(np.max(errs)), 4)))
+def dispersion_section(summary):
+    """The per-hospital arm at the 10% budget, from its released summary."""
+    b = summary["budgets"]["0.1"]
+    refused = {}
+    for r in outcome_rows(summary):
+        if r["alpha"] == "0.1" and r["certified"] != "True":
+            refused[r["reason"]] = refused.get(r["reason"], 0) + 1
+    q = b["answered_error"]
+    return dict(pools=summary["n_pools"], certified=b["n_pools_certified"],
+                refused=refused,
+                hard=_ci(b["n_clearly_above"], b["n_pools_certified"]),
+                answered_err=dict(median=q["p50"], p10=q["p10"], p90=q["p90"]),
+                n_hospitals_clearly_above=b["n_hospitals_clearly_above"])
 
 
 def published_split_section(panel, cert, pooled):
@@ -493,9 +474,16 @@ def fairness_section(subgroups, alpha=0.10):
                and _f(c["answered_err_rate"]) is not None]
         covs = [_f(c["coverage"]) for c in grp if _f(c["coverage"]) is not None]
         errs = [_f(c["answered_err_rate"]) for c in res]
+        # a mean or extreme over masked cells is not printed (release_rule)
+        if np.isnan(errs).any():
+            errs = []
+        if any(c["status"] == "ok" and c["n_answered"] == "" for c in grp):
+            covs = []
         table.append(dict(
             dim=dim, level=level, n_cells=len(grp),
-            mean_n=round(float(np.mean([float(c["n"]) for c in grp])), 1),
+            # a count of 1 to 10 is blank in the released table
+            mean_n=(None if any(c["n"] == "" for c in grp) else
+                    round(float(np.mean([float(c["n"]) for c in grp])), 1)),
             coverage_mean=(round(float(np.mean(covs)), 4) if covs else None),
             coverage_min=(round(float(np.min(covs)), 4) if covs else None),
             answered_err_mean=(round(float(np.mean(errs)), 4) if errs else None),
@@ -552,7 +540,8 @@ def fairness_section(subgroups, alpha=0.10):
         deferral_ratio=round(def_hi / def_lo, 2))
     over_rows = [dict(replicate=int(c["replicate"]), dim=c["dim"],
                       level=c["level"], answered_err_rate=_f(c["answered_err_rate"]),
-                      n_answered=int(float(c["n_answered"])))
+                      n_answered=(None if c["n_answered"] == ""
+                                  else int(float(c["n_answered"]))))
                  for c in over]
     over_rows.sort(key=lambda d: (d["dim"], d["level"], d["replicate"]))
     by_lvl_over = {}
@@ -877,7 +866,7 @@ def derive():
     panel = _read_json(paths["panel"])
     pooled = _read_csv(paths["pooled"])
     cert = _read_json(paths["certificate"])
-    per_site = _read_csv(paths["per_site"])
+    hospitals = _read_json(paths["hospital_summary"])
     diagnostics = _read_json(paths["diagnostics"])
     preflight = _read_json(paths["preflight"])
     attrition = _read_csv(paths["attrition"])
@@ -890,7 +879,7 @@ def derive():
     e9b = _read_csv(paths["e9b"])
 
     fair = fairness_section(subgroups)
-    disp = dispersion_section(per_site)
+    disp = dispersion_section(hospitals)
     primary = primary_pooled_section(pooled, attrition)
     e9a_sec = e9a_section(e9a)
     three = _finish_three_way(three_way_section(cert, diagnostics), panel,

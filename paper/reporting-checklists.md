@@ -114,7 +114,7 @@ Topics are paraphrased; the guidelines hold the full item texts. "Partly" means 
 | 11 | Risk-of-bias results by cluster | Not addressed; gap listed in part K | Not reported | No such assessment was made (item 7b). |
 | 12a | Heterogeneity results that changed the model | 3.2 Data source and protocol; 3.5 Model and performance measures | Not applicable | The predictor list was fixed in the protocol and the model is pooled; no heterogeneity result altered either. |
 | 12b | Final model and its use | 3.5 Model and performance measures (omission stated) | Not reported | No coefficients or intercepts are printed; there are 20 fitted models, none proposed for clinical use. |
-| 13a | Performance with intervals, overall and by cluster | 4.3 Dispersion across hospitals; 4.6 Model performance; Table 2; Figure 3; Table S5 | Partly | No interval on the AUC; error by hospital is plotted without intervals; no discrimination or calibration by hospital (listed in part K). |
+| 13a | Performance with intervals, overall and by cluster | 4.3 Dispersion across hospitals; 4.6 Model performance; Table 2; Figure 3; Table S5 | Partly | No interval on the AUC; error by hospital is shown by size group, without intervals; no discrimination or calibration by hospital (listed in part K). |
 | 13b | Heterogeneity in performance: results | 4.3 Dispersion across hospitals; Figures 2c and 3 | Reported | |
 | 14 | Results of model updating | 3.5 Model and performance measures | Not applicable | No model updating was used. |
 | 15 | Subgroup and sensitivity results | 4.5 Who is deferred; 4.8 Predictions and sensitivity analysis; Tables 2 and 3 | Reported | |
