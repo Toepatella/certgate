@@ -6,12 +6,12 @@ authors:
     given-names: "Tony"
 repository-code: "https://github.com/Toepatella/certgate"
 doi: "10.5281/zenodo.22148739"
-version: "submission-candidate-4"
-date-released: "2026-11-01"
+version: "submission-candidate-5"
+date-released: "2026-12-13"
 identifiers:
   - type: doi
-    value: "10.5281/zenodo.23870610"
-    description: "Version DOI for the submission-candidate-4 release"
+    value: "10.5281/zenodo.25167680"
+    description: "Version DOI for the submission-candidate-5 release"
 license: MIT
 keywords:
   - selective prediction
