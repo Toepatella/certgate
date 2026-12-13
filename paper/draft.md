@@ -199,7 +199,7 @@ The betting test was rerun on the same draws with each record as unit ($M=1$), o
 
 Four other one-sided bounds were run at the default heterogeneity scale on identical per-hospital summaries, walk order and stopping rule (Figure 4a). Hoeffding [@hoeffding1963] and empirical Bernstein [@maurerpontil2009] are finite-sample; Student-t [@student1908] and a hospital bootstrap [@efron1979] are asymptotic. Hospital counts are totals, of which 40% calibrate; the 50-hospital minimum was not applied here. Among the finite-sample bounds compared, the betting test certified with the fewest simulated hospitals: the 10% budget on every draw from 150 in total and on none at 60 or 100. Empirical Bernstein reached 10% only at 400; Hoeffding never certified. The betting test certified the 5% budget, below the simulated outcome rate, on no draw at 208 hospitals or fewer, on 56 of 200 at 300 and on all 200 at 400 (separate default-pipeline sweep: Supplementary Table S3). <!--label:D-certificate-purpose-->
 
-The two asymptotic bounds certified every budget at every hospital count and carry no finite-sample guarantee. At the 5% budget, pooled over the six counts, their certificates exceeded it on 0.049 of draws for the hospital bootstrap and 0.051 for Student-t. Both are about the 5% tolerance, not a breach (exact 95% intervals, post hoc: bootstrap 0.038 to 0.063, Student-t 0.039 to 0.065). Scored against the population $R_M$ instead of the finite pool, they were 0.0375 and 0.0383 (post hoc). The betting test showed no exceedance at either budget, nor did any bound at 10%.
+The two asymptotic bounds certified every budget at every hospital count and carry no finite-sample guarantee. At the 5% budget, pooled over the six counts, their certificates exceeded it on 0.049 of draws for the hospital bootstrap and 0.051 for Student-t. Both are about the 5% tolerance, not a breach (exact 95% intervals, post hoc: bootstrap 0.038 to 0.063, Student-t 0.039 to 0.065). The betting test showed no exceedance at either budget, nor did any bound at 10%.
 
 ## Influence cap and stress checks
 
@@ -382,20 +382,20 @@ Analyses added after the data were read are labelled post hoc and listed in Tabl
 | What | When | Released file | Effect on a certified number |
 |-------|---|------|---|
 | Protocol amendment (one malformed value; Methods) <!--label:D-amendment-A6--> | after | `EICU-PROTOCOL.md` | none |
-| Stays leaving intensive care before hour 24 (30.0%; of deaths 30.6%) | after | `experiments/out-timing/EICU_preflight.json` | none |
-| Exact margins (0.0458; 0.0171) beside the released proxy (0.0462; 0.0166) | after | `experiments/out-eicu-composition/` | none |
-| Whole-pool discrimination rows and the model's answered-stay rows (Table 2; Table S5) | after | `experiments/out-rev2/EICU_comparator.csv` | none |
-| Subgroup table (Table 3) | after | `experiments/out-rev2/EICU_subgroups.csv` | none |
+| Stays leaving intensive care before hour 24 (30.0%; of deaths 30.6%) | after | `experiments/out/EICU_preflight.json` | none |
+| Exact margins (0.0458; 0.0171) beside the released proxy (0.0462; 0.0166) | after | `experiments/out/EICU_margin_exact.csv` | none |
+| Whole-pool discrimination rows and the model's answered-stay rows (Table 2; Table S5) | after | `experiments/out/EICU_comparator.csv` | none |
+| Subgroup table (Table 3) | after | `experiments/out/EICU_subgroups.csv` | none |
 | Calibration panel (Figure S2; Table S5) | after | `experiments/out/EICU_reliability_panel.json` | none |
 | Operating characteristics among answered stays (Table S4); error with nothing deferred | after | `experiments/out/EICU_reliability_panel.json` | none |
-| Ranking of predictors by deferral (Figure S1) and its value-function check | after | `experiments/out/EICU_diagnostics.json`; `experiments/out-rev2/EICU_faithfulness.csv` | none |
+| Ranking of predictors by deferral (Figure S1) | after | `experiments/out/EICU_diagnostics.json` | none |
 | Exact intervals on simulation rates marked post hoc | after the results | per-draw counts in `experiments/out/` | none |
-| Settlement of the seven predictions (Table S6) | after | `experiments/out-settled/EICU-PREDICTIONS-SETTLED.md` | none |
+| Settlement of the seven predictions (Table S6) | after | `experiments/out/predictions.md` | none |
 | Correction: one prediction's pre-declared comparison values were mis-quoted | after; dated erratum | `EICU-PROTOCOL.md` | none; verdict unchanged |
-| Hospital pools grouped by size (Figure 3), from the per-hospital table the protocol lists, which is not released | after | `experiments/hospital-summary/` | none |
+| Hospital pools grouped by size (Figure 3), from the per-hospital table the protocol lists, which is not released | after | `experiments/out/EICU_hospital_summary.json` | none |
 | Secondary mode: added floor of ten auxiliary hospitals per outcome class | after the results | `certgate/shift.py` | none |
-| Betting test with the true mean exactly at the budget (part A) | after the results | `experiments/boundary-level/` | none |
-| Secondary mode: simulation check of its four intervals (part C) | after | `experiments/out-bbse-probe/` | none |
+| Betting test with the true mean exactly at the budget (part A) | after the results | `experiments/out/boundary_level.csv` | none |
+| Secondary mode: simulation check of its four intervals (part C) | after | `experiments/out/label_shift_intervals.csv` | none |
 
 ## H. Extended eICU results
 
@@ -435,26 +435,28 @@ On the published split (post hoc), expected calibration error was 0.004757 among
 
 **Figure S1. Where the gate defers on eICU (descriptive, post hoc).** (a) Answered-minus-deferred difference in mean absolute contribution to the logit for ten leading predictors; negative means larger among deferred stays. Circles are re-splits, diamonds their means; the right-hand column counts the re-splits that ranked the predictor among their ten largest differences, the only ones plotted. (b) Each re-split's three leading predictors, ranked by absolute difference (1 is the largest); a plus sign and heavy outline mark a contribution larger among answered stays. The right-hand column counts the re-splits. The timing of the two "at any time, day 1" fields is unverified (part F). No number here is certified. <!--label:D-ranking-descriptive-->
 
-In simulation with four equally informative predictors the statistic had no stable leader (most common leader's share 0.274 over 186 draws). Under a Gaussian-conditional value function the motor score kept the top rank on all 20 re-splits; the order beneath it changed (rank correlation over all ten predictors 0.58 on the published split).
-
 ## I. Reproducibility and AI-assisted code
 
 Every result regenerates from the released code under the environment pinned in `requirements.txt`; identical inputs give byte-identical certificates on the same platform. Every write of the eICU pipeline passes a gate that refuses record-level keys and arrays longer than 512 elements. What is released must also pass `experiments/release_rule.py`: no row, value or plotted point describes one hospital, and counts of 1 to 10 patients are masked. Two exceptions remain: counts of right and wrong predictions over a whole 24-hospital pool, and the number of stays with unrecorded sex, which subtraction gives. Some subgroup rates are masked for the same reason, so the means of Table 3 regenerate only with data credentials. Without data credentials a reader can regenerate every simulation figure and table, the derivations from released aggregates (Tables S4, S7 and S8; Figures 3 and S1), and a pipeline run on mock data with the eICU schema. The eICU results need credentialed data.
 
-The processing order of the calibration hospitals comes from a generator seeded by the protocol seed and the budget; the software also passes a mode index and a hashed analysis tag, both fixed in advance. A fresh order is drawn for each threshold tested, in the sequence the walk tests them. Another seed could move the deployed threshold, but not the validity. No outcome data and no target identifier enter the seed (`certgate/certify.py:83-107,151-166,172-193`). The walk order is a default sort of the mean per-hospital summaries on the auxiliary hospitals (`certgate/certify.py:149`), so ties in the estimated margin follow the sorting routine's default order; no explicit rule is set.
+The processing order of the calibration hospitals comes from a generator seeded by the protocol seed and the budget; the software also passes a mode index and a hashed analysis tag, both fixed in advance. A fresh order is drawn for each threshold tested, in the sequence the walk tests them. Another seed could move the deployed threshold, but not the validity. No outcome data and no target identifier enter the seed (`certification_rng`, `fixed_sequence_walk` and `wsr_reject` in `certgate/certify.py`). The walk order is a default sort of the mean per-hospital summaries on the auxiliary hospitals (`walk_order` in the same file), so ties in the estimated margin follow the sorting routine's default order; no explicit rule is set.
 
-The analysis code and its tests were written with a large language model (Anthropic Claude) as a coding assistant, to the author's specification, and verified by the author in three ways. <!--label:D-ai-code--> Unit tests compare every fixed constant with its literal value, fix the certificate's statement as an exact string, and record the confidence spent at each call of the test. A replay reproduces the certified threshold of every archived validity draw at the default heterogeneity scale deployed by the main walk (194 of 194). A re-run of the eICU pipeline reproduces the released certificate byte for byte, apart from its timestamp.
+The analysis code and its tests were written with a large language model (Anthropic Claude) as a coding assistant, to the author's specification, and verified by the author in three ways. <!--label:D-ai-code--> Unit tests compare every fixed constant with its literal value, fix the certificate's statement as an exact string, and record the confidence spent at each call of the test. A replay reproduces the certified threshold of every archived validity draw at the default heterogeneity scale deployed by the main walk (194 of 194). A re-run of the eICU pipeline reproduces the released certificate exactly, apart from its timestamp and one diagnostic of the secondary mode. That diagnostic, the share of deaths among answered stays implied by the mode, was corrected after release; no number in this paper uses it.
 
-These are the main commands, run from the repository root. `OUT` is any directory outside `experiments/`, so no archived output is overwritten; `EXTRACT` is the credentialed data. The two panel commands only print.
+These are the main commands, run from the repository root. `OUT` is any directory outside `experiments/`, so no saved output is overwritten; `EXTRACT` is the credentialed data. The commands without `--out` only print.
 
 ```
+python -m experiments.paper_numbers      # recomputes the printed numbers from the saved results
 python -m experiments.run_synthetic --out OUT/sim      # simulation
-python -m experiments.run_eicu --data EXTRACT --replicates 20 --out OUT/eicu      # eICU (credentialed)
-python -m experiments.settle_predictions --out OUT/settled      # Table S6
-python paper/figures-src/render_figures.py --out OUT/figures      # Figures 2 to 4, S1 to S5, from released data
+python -m experiments.simulation_tables      # Tables S7, S8
 python -m experiments.boundary_level --out OUT/boundary      # boundary check, part A
-python -m experiments.panel_s2_tables      # Tables S7, S8
-python -m experiments.panel_confusion_tables      # Table S4
+python -m experiments.label_shift_intervals --out OUT/intervals      # interval check, part C
+python -m experiments.run_eicu --data EXTRACT --replicates 20 --out OUT/eicu      # eICU (credentialed)
+python -m experiments.run_eicu --data EXTRACT --preflight --out OUT/profile      # data profile (credentialed)
+python -m experiments.run_eicu --data EXTRACT --arm apache-complete --replicates 20 --out OUT/sens      # sensitivity arm (credentialed)
+python -m experiments.eicu_margin --data EXTRACT --out OUT/margin      # exact margins (credentialed)
+python -m experiments.settle_predictions --out OUT/predictions      # Table S6
+python paper/figures-src/render_figures.py --out OUT/figures      # Figures 2 to 4, S1 to S5, from released data
 CERTGATE_EICU=1 python -m pytest tests/test_eicu_mock.py      # mock eICU run; no certificate expected
 ```
 
@@ -496,7 +498,7 @@ The analysis code, the protocol and the aggregate outputs are public in the repo
 
 # Code availability
 
-The code is publicly available at https://github.com/Toepatella/certgate under the MIT licence and archived at Zenodo (DOI: 10.5281/zenodo.22148739). The software environment is pinned. The archived release contains more than this paper describes: the secondary mode in full, an explanation layer with dashboards, and a certificate for the false-negative rate. <!--AUTHOR: this is the concept DOI as the earlier draft printed it; choose the concept or the version DOI, and make sure the archived release it resolves to contains this manuscript's code-->
+The code is publicly available at https://github.com/Toepatella/certgate under the MIT licence and archived at Zenodo (DOI: 10.5281/zenodo.22148739). The software environment is pinned. The repository holds only what this paper reports and what is needed to run and check it. <!--AUTHOR: this is the concept DOI as the earlier draft printed it; choose the concept or the version DOI, and make sure the archived release it resolves to contains this manuscript's code-->
 
 # Acknowledgements
 
@@ -562,7 +564,7 @@ During the preparation of this work the author used large language models (Anthr
 
 ^e^ APACHE-IVa is scored on the 82.2% of records carrying its prediction; its rows and the model's share no denominator. Whole-pool rows and the model's answered-stay AUC are post hoc.
 
-**Table 3. Answered fraction and error among answered stays by subgroup on eICU (post hoc).** Statistics are over the 20 re-splits of one cohort. A cell is one stratum on one re-split; cells under 100 records are suppressed, never set to zero. The last column counts cells above 10% among those carrying an error rate. See "Who is deferred". <!--label:D-age-gradient--> Full table: `experiments/out-rev2/EICU_subgroups.csv`.
+**Table 3. Answered fraction and error among answered stays by subgroup on eICU (post hoc).** Statistics are over the 20 re-splits of one cohort. A cell is one stratum on one re-split; cells under 100 records are suppressed, never set to zero. The last column counts cells above 10% among those carrying an error rate. See "Who is deferred". <!--label:D-age-gradient--> Full table: `experiments/out/EICU_subgroups.csv`.
 
 | Dimension | Level | Mean records | Answered fraction (mean) | Answered fraction (minimum) | Error among answered stays (mean; maximum) | Cells above 10% (of cells with an error rate)^a^ |
 |----|-----|---|---|---|-----|----|

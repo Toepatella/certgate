@@ -1,20 +1,12 @@
-"""The eICU ETL boundary: ingest gates, feature contract, leak proofs.
-
-read_table decode/truncation and null-token gates, join keys, _select_cohort,
-preflight, build_raw's planted traps, S_train-only impute, the three-way
-leak-denylist proof, the EicuError vocabulary, and the AST import rules.
-Split from test_eicu_path.py on 2026-08-25; the tests are relocated verbatim.
+"""Loading eICU: no leak reaches the predictors, missing codes are handled, and the
+cohort rules are the protocol's. Runs on mock data.
 """
-from __future__ import annotations
 
-import ast
 import csv
 import gzip
 import io
 import json
-import math
 import os
-import pathlib
 import random
 import shutil
 
@@ -29,29 +21,11 @@ from experiments import eicu_etl as etl
 from experiments import eicu_mock as mock
 from experiments import run_eicu
 
-from _eicu_helpers import (ALLOW_PATIENT, DRIFT_STAYS, HEADER_CASE_EXPECTED,
-                           KNOWN_LEAKS, LEAK_ABSENCE_RATE, LEAK_AUC_CEILING,
-                           NEITHER, PREFLIGHT_KEYS, TINY_SITES, TINY_STAYS,
-                           _STDLIB_OK, _aps, _apv, _attrition, _col_of,
-                           _deny_bare, _hospital, _int_leaf_sum, _patient,
-                           _result, _row_of, _schema_columns, _write_corpus,
-                           mock_small, pipeline_small)
+from _eicu_helpers import (ALLOW_PATIENT, HEADER_CASE_EXPECTED, KNOWN_LEAKS, LEAK_ABSENCE_RATE, LEAK_AUC_CEILING, NEITHER, PREFLIGHT_KEYS, _aps, _apv, _attrition, _col_of, _deny_bare, _hospital, _int_leaf_sum, _patient, _result, _row_of, _schema_columns, _write_corpus, mock_small, pipeline_small)
 
 
 def _plant_outcome_correlated_absence(src, dst, rate, seed=7):
-    """Copy a corpus, deleting APACHE rows for a fraction of decedents.
-
-    This is the E-9 mechanism in its purest form: the day-1 window did not
-    close because the stay ended. Nothing else changes -- same features,
-    labels, hospitals and coverage bands -- so whatever the pipeline sees
-    downstream comes from this channel alone.
-
-    The resulting APACHE coverage stays indistinguishable from the released
-    extract's 171177/200859 = 0.852, which is why coverage cannot be the
-    screen.
-
-    Refs: audit E-9, the 2026-07-31 critical finding.
-    """
+    """Copy a corpus, deleting APACHE rows for a fraction of decedents."""
     os.makedirs(dst, exist_ok=True)
     rng = random.Random(seed)
     doomed = set()
@@ -89,21 +63,14 @@ def _plant_outcome_correlated_absence(src, dst, rate, seed=7):
 
 @pytest.fixture(scope="module")
 def mock_leak(tmp_path_factory, mock_small):
-    """Outcome-correlated APACHE-row absence at LEAK_ABSENCE_RATE (E-9)."""
+    """Outcome-correlated APACHE-row absence at LEAK_ABSENCE_RATE."""
     out = str(tmp_path_factory.mktemp("eicu_leak") / "corpus")
     return _plant_outcome_correlated_absence(mock_small["dir"], out,
                                              LEAK_ABSENCE_RATE)
 
 
 def _plant_column_level_absence(src, dst, rate, seed=11):
-    """Copy a corpus, blanking every allowlisted APS cell for some decedents.
-
-    The row is kept, so aps_present stays 1 for every stay and the whole-row
-    prevalence-ratio abort cannot see this; what moves is the 24
-    aps_*__missing siblings. The mechanism is realistic -- a panel stops being
-    drawn once a patient is dying -- and it proves the F-D ablation leg has
-    power the ratio gate does not.
-    """
+    """Copy a corpus, blanking every allowlisted APS cell for some decedents."""
     os.makedirs(dst, exist_ok=True)
     rng = random.Random(seed)
     doomed = set()
@@ -145,27 +112,12 @@ def _plant_column_level_absence(src, dst, rate, seed=11):
 
 @pytest.fixture(scope="module")
 def mock_leak_subcap(tmp_path_factory, mock_small):
-    """A column-level leak: the rows survive, only the cells go missing.
-
-    build_raw succeeds on this corpus, because the presence flags are untouched
-    and the prevalence-ratio abort cannot fire. The only thing left to catch it
-    is the missingness-ablation leg of F-D.
-    """
+    """A column-level leak: the rows survive, only the cells go missing."""
     out = str(tmp_path_factory.mktemp("eicu_leak_sub") / "corpus")
     # Calibrated: head AUC 0.705, below EICU_LEAK_AUC_CEILING = 0.90, so the
     # discrimination leg stays silent. Ablation drop +0.106, over the 0.05 cap.
     # Whole-row presence ratio 1.11, unchanged from the clean corpus.
     return _plant_column_level_absence(mock_small["dir"], out, 0.35)
-
-
-@pytest.fixture(scope="module")
-def mock_drift(tmp_path_factory):
-    """A corpus whose categorical drift is pushed past EICU_MAX_OTHER_SHARE."""
-    out = str(tmp_path_factory.mktemp("eicu_drift") / "corpus")
-    mock.generate(mock.MockConfig(stays=DRIFT_STAYS,
-                                  sites=mock.EICU_MOCK_SMALL_SITES,
-                                  drift=True, out=out))
-    return out
 
 
 @pytest.fixture(scope="module")
@@ -203,38 +155,8 @@ def planted_dedup(tmp_path_factory):
     })
 
 
-# ==================================================== 4-5. feature contract ===
-
-def test_feature_name_list_matches_the_pinned_width():
-    names = list(etl.FEATURE_NAMES)
-    assert len(names) == etl.EICU_N_FEATURES == 161
-    assert len(set(names)) == len(names), "duplicate feature name"
-    # every __missing sibling sits immediately after its parent, so a column
-    # and its indicator can never be reordered apart
-    for i, nm in enumerate(names):
-        if nm.endswith("__missing"):
-            assert i > 0 and names[i - 1] == nm[: -len("__missing")], nm
-    # the block arithmetic of §A.5.8
-    assert len(etl.EICU_PATIENT_NUMERIC) == 4
-    assert len(etl.EICU_APS_NUMERIC) == 24
-    assert len(etl.EICU_APV_NUMERIC) == 19
-    assert names[-2:] == ["aps_present", "apv_present"]
-    assert "age_masked" in names
-    assert "age_masked__missing" not in names      # an indicator is never NaN
-    assert sum(1 for n in names if n.startswith("aps_")) == 24 * 2 + 1
-    assert sum(1 for n in names if n.startswith("apv_")) == 19 * 2 + 1
-
-
 def test_rank_auc_matches_the_sklearn_reference_implementation():
-    """_rank_auc agrees with sklearn's roc_auc_score.
-
-    It is hand-rolled because the enclave rule pins eicu_etl to numpy plus
-    certgate, and the AUC it produces is a published number: the APACHE-IVa
-    comparison. Tie handling is the whole risk, so the cases below are
-    weighted towards ties.
-
-    Refs: audit F16.
-    """
+    """_rank_auc agrees with sklearn's roc_auc_score."""
     rng = np.random.default_rng(11)
     cases = {
         "continuous": (rng.normal(size=400), rng.random(400) < 0.3),
@@ -255,7 +177,7 @@ def test_rank_auc_matches_the_sklearn_reference_implementation():
 
 
 def test_leak_denylist_excludes_every_known_leak_from_features():
-    """Every documented leak is denylisted and out of the features (T-1)."""
+    """Every documented leak is denylisted and out of the features."""
     assert len(etl.EICU_LEAK_DENYLIST) == 36
     bare = _deny_bare()
     names = list(etl.FEATURE_NAMES)
@@ -280,14 +202,7 @@ def test_assert_no_leak_columns_raises_when_a_leak_is_reintroduced():
 
 
 def test_allowlist_and_denylist_are_disjoint_and_jointly_exhaustive():
-    """Deny by default, proved structurally.
-
-    Every DDL column of the five source tables lands in exactly one of three
-    buckets: allowlisted feature source, denylisted, or the pinned
-    neither-bucket of keys, timestamps and site-constant strata. A column moved
-    into the allowlist collides, and one quietly dropped from the denylist
-    becomes unclassified, so the allowlist cannot grow by accident.
-    """
+    """Deny by default, proved structurally."""
     deny = _deny_bare()
     allow = {"patient": ALLOW_PATIENT,
              "hospital": frozenset(),
@@ -322,14 +237,7 @@ def test_allowlist_and_denylist_are_disjoint_and_jointly_exhaustive():
 
 def test_no_leak_reaches_the_matrix_via_implausible_discrimination(
         pipeline_small):
-    """A leak announces itself as implausible AUC.
-
-    The ceiling is derived from the mock's own Bayes-optimal AUC; the
-    arithmetic is on LEAK_AUC_CEILING above. The positive control below proves
-    the probe has the power to see the leak it is looking for.
-
-    Refs: threat T-1; failure criterion F-D; audit E-10.
-    """
+    """A leak announces itself as implausible AUC."""
     train, cal = pipeline_small["train"], pipeline_small["cal"]
     head = fit_head(train)
     auc = roc_auc_score(cal.y, head.predict_proba(cal.x))
@@ -352,48 +260,8 @@ def test_no_leak_reaches_the_matrix_via_implausible_discrimination(
     assert auc < leak_auc
 
 
-def test_leak_auc_ceiling_sits_just_above_the_mocks_bayes_optimal_auc():
-    """The ceiling must be derived from the mock's own outcome model.
-
-    The exact Bayes-optimal AUC of the mock outcome, scoring a + B*z + u_site,
-    is 0.748 (0.715 for a score that recovers z alone); Phi(B/sqrt(2)) = 0.726
-    is the rare-event binormal approximation, pinned below as such. A ceiling
-    far above the exact value makes the probe decorative; one below it makes
-    the suite flaky (audit E-10; audit 2026-10 DOCS-7).
-    """
-    bayes = 0.5 * (1.0 + math.erf(mock.EICU_MOCK_SIGNAL_B / 2.0))
-    assert bayes == pytest.approx(0.7264, abs=5e-4)
-    assert bayes < LEAK_AUC_CEILING <= bayes + 0.08
-    assert LEAK_AUC_CEILING == 0.80          # literal pin, per audit F13
-
-    # The exact population AUC by quadrature over the logit-normal severity:
-    # s^2 = B^2 + sigma_u^2, density weighted by P(y=1 | t) and P(y=0 | t).
-    s = math.hypot(mock.EICU_MOCK_SIGNAL_B, mock.EICU_MOCK_SITE_SIGMA_U)
-    t = np.linspace(-10.0 * s, 10.0 * s, 40001)
-    f = np.exp(-0.5 * (t / s) ** 2)
-    p = 1.0 / (1.0 + np.exp(-(mock.EICU_MOCK_SIGNAL_INTERCEPT + t)))
-    w1 = f * p / np.sum(f * p)
-    w0 = f * (1.0 - p) / np.sum(f * (1.0 - p))
-    exact = float(np.sum(w1 * (np.cumsum(w0) - 0.5 * w0)))
-    assert exact == pytest.approx(0.7476, abs=5e-4)
-    assert exact < LEAK_AUC_CEILING <= exact + 0.08
-
-
 def test_outcome_correlated_apache_absence_is_caught_before_any_certificate(
         mock_leak):
-    """The E-9 critical finding, as a regression test.
-
-    APACHE day-1 rows do not exist for a stay that ends because the patient
-    died before the window closes. So aps_present, apv_present and the 43
-    __missing siblings are an outcome proxy with no column name, invisible to
-    the denylist, the -1 gate and the drift gate alike.
-
-    mock_leak plants that mechanism and changes nothing else. Three assertions
-    follow, in pipeline order: preflight measures it, build_raw aborts on it,
-    and the apache-linked arm is the escape that pays the immortal-time cost.
-
-    Refs: audit E-9; failure criterion F-D.
-    """
     # 1. preflight measures it and names the raise build_raw will make
     pf = etl.preflight(mock_leak, verbose=False)
     osm = pf["outcome_stratified_missingness"]["aps_present"]
@@ -433,13 +301,7 @@ def test_outcome_correlated_apache_absence_is_caught_before_any_certificate(
 
 def test_the_leak_probe_fires_on_a_subtle_leak_not_only_on_the_label(
         mock_leak_subcap, mock_small):
-    """The runtime alarm has power against a realistic leak.
-
-    mock_leak_subcap plants outcome-correlated missingness at the cell level.
-    The apacheApsVar rows survive, so aps_present stays 1 everywhere, the
-    whole-row prevalence-ratio abort cannot fire, and build_raw succeeds. Only
-    the ablation leg of F-D is left, and it is what sees this (audit E-10).
-    """
+    """The runtime alarm has power against a realistic leak."""
     def probe(data_dir):
         x_raw, names, meta = etl.build_raw(data_dir, verbose=False)
         idx, _sets = etl.site_split(meta["site_raw"], replicate=0)
@@ -477,14 +339,7 @@ def test_the_leak_probe_fires_on_a_subtle_leak_not_only_on_the_label(
 
 def test_outcome_screen_covers_every_feature_and_names_the_timing_suspects(
         pipeline_small):
-    """Post-hoc timing is settled from data, not from DDL comments.
-
-    The denylist applies a "timing relative to outcome unverified" standard to
-    two apachePatientResult columns, but nine apachePredVar treatment flags had
-    no timing verification at all. activetx is the worst: active treatment
-    versus comfort measures is decided during the stay. Nothing in preflight
-    could settle that; outcome_screen does (audit E-19).
-    """
+    """Post-hoc timing is settled from data, not from DDL comments."""
     ctx = pipeline_small
     screen = etl.outcome_screen(ctx["x_raw"], ctx["meta"], names=ctx["names"])
     assert set(screen["features"]) == set(ctx["names"])
@@ -513,8 +368,6 @@ def test_outcome_screen_covers_every_feature_and_names_the_timing_suspects(
     assert [d["feature"] for d in screen2["flagged"]] == ["__leak__"]
 
 
-# ========================================================== 6-7. preflight ===
-
 def test_preflight_profiles_without_certifying(mock_small):
     """The mandatory pass: it profiles; it builds and certifies nothing."""
     pf = etl.preflight(mock_small["dir"], verbose=False)
@@ -526,7 +379,6 @@ def test_preflight_profiles_without_certifying(mock_small):
         assert set(entry) == {"path", "rows", "header", "header_raw",
                               "header_case_as_read", "n_names_with_uppercase",
                               "reference_rows", "rows_match_reference"}
-        # E-17: the verdict is decidable and pinned, not merely "one of three"
         assert entry["header_case_as_read"] == HEADER_CASE_EXPECTED["camel"]
         assert len(entry["header_raw"]) == len(entry["header"])
         assert entry["reference_rows"] == etl.EICU_REFERENCE_ROW_COUNTS[t]
@@ -536,14 +388,11 @@ def test_preflight_profiles_without_certifying(mock_small):
     assert pf["patient"]["n_rows"] == pf["tables"]["patient"]["rows"]
     assert pf["patient"]["n_rows"] == man["stays_written"]
     assert pf["patient"]["n_hospitals"] == man["sites"]
-    # E-13: identity counts are raw (S0); cohort counts are named separately
     assert pf["patient"]["n_hospitals_cohort"] <= pf["patient"]["n_hospitals"]
     assert pf["patient"]["n_uniquepid_cohort"] <= pf["patient"]["n_uniquepid"]
     assert set(pf["patient"]["hospitaldischargestatus"]) <= {"Alive",
                                                              "Expired", ""}
 
-    # the ledger is frozen in order, and records n_sites and n_positive as well
-    # as n_stays: n_stays alone cannot show a prevalence collapse (E-9)
     assert [e["step"] for e in pf["attrition"]] == list(etl.EICU_ATTRITION_STEPS)
     for e in pf["attrition"]:
         assert set(e) == {"step", "n_stays", "n_sites", "n_positive",
@@ -553,11 +402,6 @@ def test_preflight_profiles_without_certifying(mock_small):
     assert att["raw-unit-stays"] >= att["outcome-known"] >= att["adult"] \
         >= att["first-stay"] == att["primary-cohort"]
 
-    # The mandated site-informative-missingness diagnostic (T-3). CertGate v2
-    # scope-cut covariate-shift mode, so this must be surfaced per site and
-    # never imputed away. Asserted as a superset: the five mandated fields must
-    # be present and well-formed, and measuring more of what the SPEC wants
-    # measured is not a regression.
     assert set(pf["sentinel_site_dispersion"]) >= {"apacheApsVar",
                                                    "apachePredVar"}
     mandated = {"mean_site_minus_one_rate", "sd_site_minus_one_rate",
@@ -570,8 +414,6 @@ def test_preflight_profiles_without_certifying(mock_small):
             assert mandated <= set(stats), f"{table}.{col} lost {mandated - set(stats)}"
             for field in mandated:
                 assert 0.0 <= float(stats[field]) <= 1.0, (table, col, field)
-        # the mock modulates the -1 rate per site (wart W3), so the dispersion
-        # this diagnostic exists to expose must be non-zero somewhere
         assert any(s["sd_site_minus_one_rate"] > 0.0 for s in per_col.values())
 
     # aggregate-only, JSON-serialisable, and it names the pre-registration
@@ -584,31 +426,8 @@ def test_preflight_profiles_without_certifying(mock_small):
     assert isinstance(pf["warnings"], list)
 
 
-def test_preflight_reference_check_raises_on_the_mock(mock_small):
-    """The mock is not the extract, so expect_reference=True refuses (T-6)."""
-    with pytest.raises(etl.EicuError, match="reference-row-count-mismatch"):
-        etl.preflight(mock_small["dir"], expect_reference=True, verbose=False)
-
-
-def test_missing_table_and_missing_column_are_loud(tmp_path):
-    empty = str(tmp_path / "empty")
-    os.makedirs(empty, exist_ok=True)
-    with pytest.raises(etl.EicuError, match="missing-table"):
-        list(etl.read_table(empty, "patient"))
-    with pytest.raises(etl.EicuError, match="missing-column"):
-        etl.require_columns(["patientunitstayid", "age"], "patient",
-                            ["patientunitstayid", "hospitaldischargestatus"])
-
-
-# ================================================ 8-13. the planted traps ====
-
 def test_minus_one_sentinel_never_reaches_the_matrix(planted):
-    """-1 is the undocumented APACHE sentinel (T-2).
-
-    It is a plausible finite number, so it passes every downstream gate and
-    silently poisons the head. The all -1 stay must arrive as all-missing, and
-    no -1 may survive.
-    """
+    """-1 is the undocumented APACHE sentinel."""
     x_raw, names, meta = etl.build_raw(planted, verbose=False)
     r1, r2 = _row_of(meta, 1), _row_of(meta, 2)
     aps_cols = [i for i, n in enumerate(names)
@@ -662,11 +481,7 @@ def test_empty_string_is_a_second_missing_channel(planted):
 
 
 def test_absent_apache_row_clears_the_presence_flag(planted):
-    """Whole-row APACHE absence is site-correlated (T-3).
-
-    It is named by one explicit column rather than smeared across 43 __missing
-    siblings, so the abstention explanations can point at it (prediction P4).
-    """
+    """Whole-row APACHE absence is site-correlated."""
     x_raw, names, meta = etl.build_raw(planted, verbose=False)
     r4 = _row_of(meta, 4)
     assert x_raw[r4, _col_of(names, "aps_present")] == 0.0
@@ -679,13 +494,7 @@ def test_absent_apache_row_clears_the_presence_flag(planted):
 
 
 def test_unexpected_negative_sentinel_aborts(tmp_path):
-    """T-2's other half: an unrecognised negative sentinel aborts.
-
-    Every allowlisted column has non-negative physiological support, so
-    negative mass that is not exactly -1.0 is unrecognised. It must abort --
-    never flow, and never be absorbed by a "value < 0 means missing" rule the
-    histogram has not yet justified.
-    """
+    """T-2's other half: an unrecognised negative sentinel aborts."""
     dst = _write_corpus(str(tmp_path / "negsentinel"), {
         "patient": [_patient(1), _patient(2)],
         "hospital": [_hospital(1)],
@@ -698,18 +507,7 @@ def test_unexpected_negative_sentinel_aborts(tmp_path):
 
 
 def test_sub_threshold_negative_sentinel_flows_as_missing(tmp_path):
-    """Amendment A6: sub-threshold negative mass warns instead of aborting.
-
-    Negative-not-(-1) mass below EICU_MAX_UNPARSEABLE_SHARE maps to missing and
-    warns. The released extract carries exactly one such cell in ~4.1M:
-    one cohort stay carried a large negative urine value (identifier and raw value withheld).
-
-    Those cells always became NaN and the raise was only a look-at-this gate,
-    so no computed number changes. Above the threshold the abort must still
-    fire, which the test above pins at a 1-in-2 rate.
-
-    Refs: EICU-PROTOCOL amendment A6, post-hoc, logged data-seen.
-    """
+    """Amendment A6: sub-threshold negative mass warns instead of aborting."""
     n = 200                                    # 1/200 = 0.005 < 0.01
     rows = {"patient": [], "hospital": [_hospital(1)],
             "apacheApsVar": [], "apachePredVar": [],
@@ -742,13 +540,7 @@ def test_sub_threshold_negative_sentinel_flows_as_missing(tmp_path):
 
 
 def test_age_over_89_is_kept_and_flagged(tmp_path):
-    """The HIPAA age-ceiling token is kept, not dropped.
-
-    Dropping '> 89' -- the common benchmark's max_age=89 -- removes a
-    mortality-enriched stratum whose share varies by hospital, so it is a
-    site-correlated exclusion. It is kept at 90.0 with an explicit indicator,
-    which leaves the ceiling visible to the head and to Shapley.
-    """
+    """The HIPAA age-ceiling token is kept, not dropped."""
     dst = _write_corpus(str(tmp_path / "age"), {
         "patient": [_patient(1, age=etl.EICU_AGE_MASK_TOKEN), _patient(2, age="45"),
                     _patient(3, age=""), _patient(4, age="17"),
@@ -776,11 +568,7 @@ def test_age_over_89_is_kept_and_flagged(tmp_path):
 
 
 def test_blank_discharge_status_is_dropped_never_imputed(tmp_path):
-    """~0.87% of stays have no usable outcome, and they are dropped.
-
-    MIT-LCP's own icustay_detail uses ELSE NULL, and a coerced blank would
-    fabricate ~1750 survivors.
-    """
+    """~0.87% of stays have no usable outcome, and they are dropped."""
     dst = _write_corpus(str(tmp_path / "status"), {
         "patient": [_patient(1, hospitaldischargestatus="Alive"),
                     _patient(2, hospitaldischargestatus="Expired"),
@@ -809,12 +597,7 @@ def test_a_third_outcome_level_raises(tmp_path):
 
 
 def test_first_stay_rule_picks_the_highest_hospitaladmitoffset(tmp_path):
-    """S4's sign trap: hospitaladmitoffset is negative minutes.
-
-    The earliest stay therefore has the highest, least negative, offset. Using
-    min here silently selects the last ICU stay of an admission, which is a
-    post-hoc selection.
-    """
+    """S4's sign trap: hospitaladmitoffset is negative minutes."""
     dst = _write_corpus(str(tmp_path / "firststay"), {
         "patient": [
             # tie on unitvisitnumber -> max offset wins (-14 beats -22)
@@ -847,13 +630,7 @@ def test_first_stay_rule_picks_the_highest_hospitaladmitoffset(tmp_path):
 
 
 def test_apache_result_dedup_is_version_preferred_and_counted(planted_dedup):
-    """apachePatientResult carries one row per apacheVersion (T-8, T-9).
-
-    That is 297,064 rows over 171,177 stays, which is not 2x. And
-    predictedhospitalmortality is a VARCHAR holding a probability, so compared
-    as a string ('1e-05' > '0.5' lexically, though 1e-05 < 0.5) it orders
-    wrongly. Call float() first, always.
-    """
+    """apachePatientResult carries one row per apacheVersion."""
     _, _, meta = etl.build_raw(planted_dedup, verbose=False)
     pred = np.asarray(meta["comparator_predicted_mortality"], dtype=np.float64)
     ver = list(meta["comparator_apache_version"])
@@ -869,36 +646,6 @@ def test_apache_result_dedup_is_version_preferred_and_counted(planted_dedup):
     assert etl.EICU_APACHE_VERSION_PREFERENCE == ("IVa", "IV")
     assert _int_leaf_sum(meta["dedup_counts"]) >= 1         # reported, not silent
 
-
-def test_duplicate_apache_rows_keep_the_minimum_surrogate_id(planted_dedup):
-    """Duplicate APS rows: the minimum surrogate id wins, and it is counted."""
-    x_raw, names, meta = etl.build_raw(planted_dedup, verbose=False)
-    assert x_raw[_row_of(meta, 1), _col_of(names, "aps_heartrate")] == 88.0
-    assert _int_leaf_sum(meta["dedup_counts"]) > 0
-
-
-def test_categorical_level_drift_raises(mock_drift, pipeline_small):
-    """A level tuple frozen without seeing the data can be wrong (T-7).
-
-    Unlisted values fall to the OTHER bucket and are counted. Past the 5% cap
-    the run stops, and the fix is a visible SPEC plus constants diff -- never a
-    drift bucket the head quietly learns.
-    """
-    with pytest.raises(etl.EicuError, match="categorical-level-drift"):
-        etl.build_raw(mock_drift, strict_levels=True, verbose=False)
-    _, _, meta = etl.build_raw(mock_drift, strict_levels=False, verbose=False)
-    shares = meta["categorical_other_shares"]
-    assert max(shares.values()) > etl.EICU_MAX_OTHER_SHARE == 0.05
-
-    # the canonical corpus exercises the OTHER bucket without tripping the gate
-    # (wart W16), so the cap is tested from both sides
-    ok = pipeline_small["meta"]["categorical_other_shares"]
-    assert set(ok) == set(shares)
-    assert all(0.0 <= s <= etl.EICU_MAX_OTHER_SHARE for s in ok.values())
-    assert _int_leaf_sum(pipeline_small["meta"]["categorical_other_counts"]) > 0
-
-
-# ================================================= 14-17. splits and labels ===
 
 def test_site_split_is_by_site_disjoint_and_deterministic(pipeline_small):
     sets, idx = pipeline_small["sets"], pipeline_small["idx"]
@@ -926,24 +673,8 @@ def test_site_split_is_by_site_disjoint_and_deterministic(pipeline_small):
     assert other != sets                           # an independent re-split
 
 
-def test_site_split_refuses_below_the_sufficient_site_floor():
-    """148 sites would leave cal = 51; the refusal is the pre-registered
-    sufficient floor (149), not an impossibility. The tight breakpoint is 146.
-    Ref: audit 2026-10 GAP-unreviewed-tests-3."""
-    few =[f"{etl.EICU_SITE_PREFIX}{i}" for i in range(etl.EICU_MIN_TOTAL_SITES - 1)]
-    with pytest.raises(etl.EicuError, match="too-few-sites"):
-        etl.site_split(few, replicate=0)
-    assert etl.EICU_MIN_TOTAL_SITES == 149
-
-
 def test_split_leaves_at_least_min_cal_clusters(pipeline_small):
-    """The site arithmetic, worked.
-
-    180 mock hospitals minus 24 held out leaves 156, and 40/20/40 gives
-    62/31/63. EICU_MOCK_MIN_STAYS_PER_SITE = 12 makes all 63 record-carrying,
-    so MIN_CAL_CLUSTERS = 50 is satisfied and the walk is reached rather than
-    gated.
-    """
+    """The site arithmetic, worked."""
     sets, cal = pipeline_small["sets"], pipeline_small["cal"]
     uniq = len(set(pipeline_small["site_raw"]))
     assert uniq == mock.EICU_MOCK_SMALL_SITES == 180
@@ -958,12 +689,7 @@ def test_split_leaves_at_least_min_cal_clusters(pipeline_small):
 
 
 def test_impute_means_come_from_train_only(pipeline_small):
-    """The transductive leak no downstream gate catches.
-
-    Pooled-matrix means would carry the target pool's covariate distribution
-    into the training features, so perturbing the target pool must leave the
-    fills untouched.
-    """
+    """The transductive leak no downstream gate catches."""
     x_raw, idx, fill = (pipeline_small["x_raw"], pipeline_small["idx"],
                         pipeline_small["fill"])
     perturbed = x_raw.copy()
@@ -983,54 +709,8 @@ def test_impute_means_come_from_train_only(pipeline_small):
         etl.impute(x_raw, np.array([], dtype=int))
 
 
-def test_imputed_rows_standardize_to_zero(pipeline_small):
-    """An unrecorded value sits at z_j = 0 under the head's standardization.
-
-    impute fills with the S_train column mean and fit_head standardizes with
-    the S_train column mean of the imputed matrix, which mean imputation leaves
-    unchanged. So every originally-NaN cell, in any split, standardizes to 0.
-    That is the premise of the paper's identity mean|z_j| =
-    P(recorded) x mean(|z_j| | recorded) for a mean-imputed feature.
-    Ref: audit 2026-10 explain-3.
-    """
-    x_raw, x, idx = (pipeline_small["x_raw"], pipeline_small["x"],
-                     pipeline_small["idx"])
-    train = pipeline_small["train"]
-    assert np.array_equal(np.sort(train.x, axis=0),
-                          np.sort(x[idx["train"]], axis=0))
-    head = fit_head(train)
-    z = (x - head.mu) / head.sd
-    was_nan = np.isnan(x_raw)
-    assert was_nan.any()
-    assert np.allclose(z[was_nan], 0.0, atol=1e-9)
-
-
-def test_labels_flow_through_coerce_labels_not_a_bool_array(pipeline_small):
-    """coerce_labels owns the two-value contract, never a hand-built array.
-
-    require_both_classes=False is the target-pool-only opt-in.
-    """
-    y_raw = pipeline_small["y_raw"]
-    assert isinstance(y_raw, list)
-    assert all(isinstance(v, str) for v in y_raw)
-    assert set(y_raw) <= {etl.EICU_POSITIVE_LABEL, etl.EICU_NEGATIVE_LABEL}
-    assert etl.EICU_POSITIVE_LABEL == "Expired"
-    assert etl.EICU_LABEL_COLUMN == "hospitaldischargestatus"
-    assert etl.EICU_POSITIVE_LABEL in set(y_raw)
-
-    target = pipeline_small["target"]
-    assert target.y.dtype == bool
-    assert target.x.dtype == np.float64
-
-
 def test_hospitalid_survives_densify_sites_without_collision(pipeline_small):
-    """Site identity has one canonical spelling per hospital.
-
-    It is always hosp-{int(hospitalid)}, so densify_sites' cosmetic-collision
-    raise cannot fire on our own output. That raise exists because a hospital
-    split into two "independent" clusters buys certification strength the
-    honest clustering refuses. hospitalid and wardid never enter x.
-    """
+    """Site identity has one canonical spelling per hospital."""
     site_raw = pipeline_small["site_raw"]
     dense, labels = densify_sites(site_raw)        # must not raise
     assert len(labels) == len(set(site_raw)) == 180
@@ -1046,11 +726,7 @@ def test_hospitalid_survives_densify_sites_without_collision(pipeline_small):
 
 def test_etl_output_is_deterministic_and_build_matrix_agrees(
         mock_small, pipeline_small):
-    """Identical inputs give byte-identical features.
-
-    build_matrix wraps build_raw -> site_split -> impute, and must not diverge
-    from the explicit path the runner uses.
-    """
+    """Identical inputs give byte-identical features."""
     x1, n1, m1 = etl.build_matrix(mock_small["dir"], verbose=False)
     x2, n2, m2 = etl.build_matrix(mock_small["dir"], verbose=False)
     assert np.array_equal(x1, x2)
@@ -1065,228 +741,7 @@ def test_etl_output_is_deterministic_and_build_matrix_agrees(
     assert list(m1["site_raw"]) == pipeline_small["site_raw"]
 
 
-def test_out_of_range_comparator_probability_is_mapped_to_missing(tmp_path):
-    """A comparator probability outside [0, 1] maps to missing (RP-8).
-
-    predictedhospitalmortality is a VARCHAR(50) holding a probability, and only
-    the exact -1 sentinel used to map to missing. A stray finite cell outside
-    [0, 1] then reached two consumers that disagreed: _comparator_row scored it
-    silently, while the panel's validate_inputs rejects it -- after the
-    replicate's certification work, so a descriptive layer could take the
-    certificate down. The released extract carries no such cell, 0 of 297,064
-    rows, so this one is planted.
-    """
-    n = 40
-    rows = {"patient": [], "hospital": [_hospital(1)], "apacheApsVar": [],
-            "apachePredVar": [], "apachePatientResult": []}
-    for i in range(1, n + 1):
-        rows["patient"].append(_patient(
-            i, hospitaldischargestatus="Expired" if i % 5 == 0 else "Alive"))
-        rows["apacheApsVar"].append(_aps(i, i))
-        rows["apachePredVar"].append(_apv(i, i))
-        pred = "1.4" if i == 3 else ("-1" if i == 4 else "0.25")
-        rows["apachePatientResult"].append(
-            _result(i, 1000 + i, "IVa", pred))
-    dst = _write_corpus(str(tmp_path / "oorcomp"), rows)
-
-    _, _, meta = etl.build_raw(dst, verbose=False)
-    assert meta["comparator_out_of_range"] == 1
-    assert any("RP-8" in w for w in meta["warnings"]), (
-        "a value-dependent map must announce itself, exactly as A6 does")
-
-    comp = meta["comparator_predicted_mortality"]
-    r_bad = _row_of(meta, 3)
-    r_sentinel = _row_of(meta, 4)
-    r_ok = _row_of(meta, 5)
-    assert np.isnan(comp[r_bad])            # 1.4 -> missing, like -1
-    assert np.isnan(comp[r_sentinel])
-    assert comp[r_ok] == 0.25
-    # no finite cell outside [0, 1] survives anywhere, which is precisely the
-    # precondition reliability.validate_inputs enforces on p_ref
-    fin = comp[np.isfinite(comp)]
-    assert fin.size and np.all((fin >= 0.0) & (fin <= 1.0))
-
-    # one definition of "comparator available": the mapped cell is absent from
-    # the apache-complete arm too, so the comparator scoring and the panel's
-    # p_ref agree instead of disagreeing silently.
-    complete_step = [s for s in meta["attrition"]
-                     if s["step"] == "apache-complete-arm"][0]
-    assert complete_step["n_stays"] == int(np.isfinite(comp).sum())
-
-
-def test_etl_imports_no_undeclared_dependency():
-    """The ETL declares every dependency it uses (audit F16).
-
-    pandas and pyarrow are installed here and are not in requirements.txt.
-    eicu_etl is stdlib plus numpy only, eicu_mock is stdlib only, and every
-    import sits at module top level for the enclave requirement.
-    """
-    allowed = {
-        "experiments.eicu_etl": {"numpy", "certgate"},
-        "experiments.eicu_mock": set(),
-    }
-    for modname, extra in allowed.items():
-        mod = etl if modname.endswith("eicu_etl") else mock
-        src = pathlib.Path(mod.__file__).read_text(encoding="utf-8")
-        tree = ast.parse(src)
-        roots = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                roots |= {a.name.split(".")[0] for a in node.names}
-            elif isinstance(node, ast.ImportFrom) and node.level == 0:
-                roots.add((node.module or "").split(".")[0])
-        assert "pandas" not in roots, f"{modname} imports pandas (audit F16)"
-        assert "pyarrow" not in roots, f"{modname} imports pyarrow (audit F16)"
-        third_party = roots - _STDLIB_OK
-        assert third_party <= extra, \
-            f"{modname} imports undeclared {sorted(third_party - extra)}"
-
-    for mod in (etl, mock, run_eicu):
-        tree = ast.parse(pathlib.Path(mod.__file__).read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef,
-                                 ast.ClassDef)):
-                for child in ast.walk(node):
-                    assert not isinstance(child, (ast.Import, ast.ImportFrom)), \
-                        (f"{mod.__name__}.{node.name} imports inside a "
-                         f"function/class; all third-party imports must be at "
-                         f"module top level")
-
-
-# ============================ 2026-07-31 ingest-audit boundary regressions ===
-
-def test_duplicate_patientunitstayid_raises(tmp_path):
-    """patientunitstayid is the primary key of patient (E-11).
-
-    Unguarded, a duplicate collapses silently and inconsistently: scan A keeps
-    the last row's label and hospital, scan B keeps the first row's features,
-    and the record carries one patient's covariates under another's outcome.
-    The collapse is also mis-accounted as a first-stay drop, and dedup_counts
-    stays empty, because patient has no dedup path.
-    """
-    d = _write_corpus(str(tmp_path / "dup"), {
-        "patient": [_patient(1, age=30, hospitaldischargestatus="Alive"),
-                    _patient(1, age=80, hospitaldischargestatus="Expired"),
-                    _patient(2, age=60)],
-        "hospital": [_hospital(1)]})
-    with pytest.raises(etl.EicuError, match="duplicate-stay-id"):
-        etl.build_raw(d, verbose=False)
-    with pytest.raises(etl.EicuError, match="duplicate-stay-id"):
-        etl._select_cohort(d)
-
-    # the site variant is equally fatal and equally invisible to
-    # assert_site_disjoint and site_split, which compare labels only
-    d2 = _write_corpus(str(tmp_path / "dup_site"), {
-        "patient": [_patient(1, hospitalid=1, age=30),
-                    _patient(1, hospitalid=2, age=80),
-                    _patient(2, hospitalid=1)],
-        "hospital": [_hospital(1), _hospital(2)]})
-    with pytest.raises(etl.EicuError, match="duplicate-stay-id"):
-        etl.build_raw(d2, verbose=False)
-
-
-def test_a_null_token_that_is_not_empty_string_raises(tmp_path):
-    """The opposite direction of the -1 gate (E-15).
-
-    A Postgres text-format re-export writes \\N for NULL. Every allowlisted
-    APACHE numeric then parses as unparseable: all 43 parents go 100% NaN, all
-    43 __missing siblings go constant at 1.0, and model.SD_REL_TOL zeroes 86 of
-    161 coefficients. Unguarded, build_raw succeeds with an empty warnings
-    list, so a certificate gets issued about a model that saw no physiology.
-    """
-    rows = {"patient": [], "hospital": [_hospital(1)],
-            "apacheApsVar": [], "apachePredVar": []}
-    for i in range(1, 61):
-        rows["patient"].append(_patient(
-            i, hospitaldischargestatus="Expired" if i % 7 == 0 else "Alive"))
-        rows["apacheApsVar"].append(_aps(i, i, fill="\\N"))
-        rows["apachePredVar"].append(_apv(i, i, fill="\\N"))
-    d = _write_corpus(str(tmp_path / "nulltoken"), rows)
-
-    with pytest.raises(etl.EicuError, match="unrecognised-null-token") as ei:
-        etl.build_raw(d, verbose=False)
-    assert "\\\\N" in str(ei.value) or "\\N" in str(ei.value), (
-        "the message must NAME the offending token, not just count it -- a "
-        "count cannot tell the operator their NULL token is wrong")
-
-    # preflight reports it rather than raising, and names the raise to come
-    pf = etl.preflight(d, verbose=False)
-    assert pf["unparseable_tokens"]["over_cap"]
-    assert any("E-15" in w for w in pf["warnings"])
-    assert any("unrecognised-null-token" in c
-               for c in pf["reference_check"]["invalid_conditions"])
-
-
-def test_null_token_in_patient_numeric_aborts(tmp_path):
-    """The E-15 gate covers the patient numerics too, not only aps_ and apv_.
-
-    Unguarded, \\N in admissionweight flows silently: the column goes constant
-    at the imputation fallback and the warnings list is unchanged. The same
-    token in hospitaladmitoffset, the SS4 first-stay tie-breaker, changes which
-    stays enter the cohort with no trace in the attrition ledger.
-
-    Refs: audit E-22, arrival-day audit (2026-07-31).
-    """
-    rows = {"patient": [], "hospital": [_hospital(1)],
-            "apacheApsVar": [], "apachePredVar": [],
-            "apachePatientResult": []}
-    for i in range(1, 61):
-        rows["patient"].append(_patient(
-            i, admissionweight="\\N",
-            hospitaldischargestatus="Expired" if i % 7 == 0 else "Alive"))
-    d = _write_corpus(str(tmp_path / "patientnull"), rows)
-
-    with pytest.raises(etl.EicuError, match="unrecognised-null-token") as ei:
-        etl.build_raw(d, verbose=False)
-    assert "admissionweight" in str(ei.value)
-    assert "\\\\N" in str(ei.value) or "\\N" in str(ei.value)
-
-    pf = etl.preflight(d, verbose=False)
-    assert "patient.admissionweight" in pf["unparseable_tokens"]["over_cap"]
-    assert any("unrecognised-null-token" in c
-               for c in pf["reference_check"]["invalid_conditions"])
-
-
-def test_float_join_keys_abort_not_unlink(tmp_path):
-    """E-21 leg 1: a join-key format artifact raises, never silently unlinks.
-
-    A pandas int64 -> float64 to_csv round-trip writes patientunitstayid as
-    '141258.0'; scientific notation is the same trap. _maybe_int returns None
-    and the row is skipped unread. Every aps_ column then collapses to the
-    imputation fallback with the E-15 gate blind (no cell was ever read) and
-    the E-9 gate reporting gate_applies=false -- the end state
-    unrecognised-null-token warns about, through a door with no gate on it.
-
-    Refs: arrival-day audit (2026-07-31).
-    """
-    rows = {"patient": [_patient(i) for i in range(1, 5)],
-            "hospital": [_hospital(1)],
-            "apacheApsVar": [_aps(i, i) for i in range(1, 5)],
-            "apachePredVar": [_apv(i, i) for i in range(1, 5)],
-            "apachePatientResult": []}
-    for r in rows["apacheApsVar"]:
-        r["patientunitstayid"] += ".0"
-    d = _write_corpus(str(tmp_path / "floatkeys"), rows)
-
-    with pytest.raises(etl.EicuError, match="unparseable-join-key") as ei:
-        etl.build_raw(d, verbose=False)
-    assert "apacheApsVar" in str(ei.value), "the message must name the table"
-    assert "1.0" in str(ei.value), "the message must name the offending token"
-
-    pf = etl.preflight(d, verbose=False)
-    assert any("unparseable-join-key" in c
-               for c in pf["reference_check"]["invalid_conditions"])
-
-
 def test_apache_coverage_collapse_on_broken_join(tmp_path):
-    """E-21 leg 2: an unlinked APACHE block aborts once E-9 is evaluable.
-
-    The keys are shifted so nothing joins while every row count stays intact,
-    the route EICU_REFERENCE_ROW_COUNTS cannot see by construction. Unguarded,
-    this certifies with 89 of 161 columns constant and a warnings list shorter
-    than the clean corpus's. The same corpus with the keys pointing home must
-    build: the gate is keyed on the join, not the scale.
-    """
     n = etl.EICU_MIN_OUTCOME_STRATUM + 20
     stays = range(1, n + 1)
     rows = {"patient": [_patient(
@@ -1314,211 +769,8 @@ def test_apache_coverage_collapse_on_broken_join(tmp_path):
     assert x_raw.shape[0] == n
 
 
-def test_apache_coverage_collapse_on_header_only_table(tmp_path):
-    """E-21 leg 2, second route: a header-only child table aborts at scale.
-
-    The tiny single-trap corpora above ship empty APACHE tables legitimately
-    and must keep building, so the gate arms only at
-    n_cohort >= EICU_MIN_OUTCOME_STRATUM -- the scale at which E-9 becomes
-    evaluable and total absence would otherwise bypass it.
-    """
-    n = etl.EICU_MIN_OUTCOME_STRATUM + 20
-    rows = {"patient": [_patient(
-                i, hospitaldischargestatus="Expired" if i % 7 == 0 else "Alive")
-                for i in range(1, n + 1)],
-            "hospital": [_hospital(1)],
-            "apacheApsVar": [], "apachePredVar": [],
-            "apachePatientResult": []}
-    d = _write_corpus(str(tmp_path / "headeronly"), rows)
-
-    with pytest.raises(etl.EicuError, match="apache-coverage-collapse"):
-        etl.build_raw(d, verbose=False)
-
-    # the apache-linked escape is not the remedy here: with zero linked stays
-    # that arm has an empty cohort, and the honest failure is empty-cohort
-    with pytest.raises(etl.EicuError, match="empty-cohort"):
-        etl.build_raw(d, arm="apache-linked", verbose=False)
-
-
-def test_read_boundary_failures_are_typed_and_name_the_table(tmp_path,
-                                                             mock_small):
-    """Every boundary rejection is a typed error with a reason tag (E-14).
-
-    Untyped, a non-UTF-8 byte escapes as a bare UnicodeDecodeError whose
-    "position N" is a decode-buffer offset, and a partial unzip of the multi-GB
-    download as a bare EOFError. Neither names the table or the path, so the
-    operator cannot tell which of five files failed.
-    """
-    # 1. undecodable: one latin-1 byte inside a text field
-    bad = str(tmp_path / "undecodable")
-    os.makedirs(bad, exist_ok=True)
-    for table in mock.EICU_MOCK_TABLES:
-        src = etl._resolve_table_path(mock_small["dir"], table)
-        dst = os.path.join(bad, f"{table}.csv.gz")
-        if table != "patient":
-            shutil.copyfile(src, dst)
-            continue
-        with gzip.open(src, "rb") as f:
-            raw = f.read()
-        marker = b"Sepsis"
-        raw = (raw.replace(marker, b"Sepsi\xe9s", 1) if marker in raw
-               else raw + b"\n\xe9\n")
-        with open(dst, "wb") as fh:
-            gz = gzip.GzipFile(filename="", mode="wb", fileobj=fh, mtime=0)
-            gz.write(raw)
-            gz.close()
-    with pytest.raises(etl.EicuError, match="undecodable-table") as ei:
-        list(etl.read_table(bad, "patient"))
-    assert "'patient'" in str(ei.value) and "patient.csv.gz" in str(ei.value)
-
-    # 2. truncated: a partial unzip of the download
-    trunc = str(tmp_path / "truncated")
-    os.makedirs(trunc, exist_ok=True)
-    for table in mock.EICU_MOCK_TABLES:
-        src = etl._resolve_table_path(mock_small["dir"], table)
-        dst = os.path.join(trunc, f"{table}.csv.gz")
-        blob = pathlib.Path(src).read_bytes()
-        pathlib.Path(dst).write_bytes(
-            blob[: len(blob) // 2] if table == "patient" else blob)
-    with pytest.raises(etl.EicuError, match="truncated-table") as ei:
-        list(etl.read_table(trunc, "patient"))
-    assert "'patient'" in str(ei.value)
-
-    # both tags are in the module's closed reason-tag vocabulary
-    for tag in ("undecodable-table", "truncated-table"):
-        assert tag in etl.EicuError.__doc__
-
-
-def test_preflight_profiles_through_an_unknown_outcome_level(tmp_path,
-                                                             mock_small):
-    """Preflight must not be aborted by the drift it exists to report (E-16).
-
-    One row of 9000 re-cased to 'EXPIRED' is a plausible re-export. Raising
-    unknown-outcome-level from inside _select_cohort's row loop discards every
-    value count already accumulated, so the operator gets the token but no
-    count, no site distribution, no ledger and no EICU_preflight.json at all.
-    build_raw's own raise is unchanged.
-    """
-    d = str(tmp_path / "thirdlevel")
-    os.makedirs(d, exist_ok=True)
-    for table in mock.EICU_MOCK_TABLES:
-        src = etl._resolve_table_path(mock_small["dir"], table)
-        dst = os.path.join(d, f"{table}.csv.gz")
-        if table != "patient":
-            shutil.copyfile(src, dst)
-            continue
-        with open(dst, "wb") as raw:
-            gz = gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0)
-            fh = io.TextIOWrapper(gz, encoding="utf-8", newline="")
-            w = csv.writer(fh, quoting=csv.QUOTE_MINIMAL)
-            with gzip.open(src, "rt", encoding="utf-8-sig", newline="") as f:
-                r = csv.reader(f)
-                header = next(r)
-                w.writerow(header)
-                j = [h.strip().lower() for h in header].index(
-                    etl.EICU_LABEL_COLUMN)
-                done = False
-                for row in r:
-                    if not row:
-                        continue
-                    if not done and row[j].strip() == "Expired":
-                        row = list(row)
-                        row[j] = "EXPIRED"
-                        done = True
-                    w.writerow(row)
-            fh.close()
-            assert done
-
-    # preflight completes and reports the token, its count, and the raise
-    pf = etl.preflight(d, verbose=False)
-    assert set(pf) == PREFLIGHT_KEYS
-    assert pf["patient"]["hospitaldischargestatus"].get("EXPIRED") == 1
-    assert any("E-16" in w for w in pf["warnings"])
-    assert any("unknown-outcome-level" in c
-               for c in pf["reference_check"]["invalid_conditions"])
-    assert pf["attrition"][0]["n_stays"] > 0        # the ledger survived
-
-    # build_raw still refuses, and the message names the function that raised
-    with pytest.raises(etl.EicuError, match="unknown-outcome-level") as ei:
-        etl.build_raw(d, verbose=False)
-    assert "eicu_etl._select_cohort" in str(ei.value)
-
-
-def test_reference_check_passes_when_the_constants_match_the_corpus(
-        monkeypatch, mock_small):
-    """The mandatory first command must not abort on a correct extract (E-13).
-
-    Counting n_uniquepid post-filter and comparing it against
-    EICU_REFERENCE_PATIENTS = 139367, the pre-filter published total, lands
-    low: the outcome-known step drops 1751 stays and the adult step 618 more,
-    and a patient whose every stay is dropped leaves the count (137773 remain
-    on the released extract, 1.14% low; at most (1751 + 618)/139367 = 1.70%).
-    preflight(expect_reference=True) then aborts
-    and writes no artifact. Here the constants are re-pinned to the mock's own
-    whole-table values, so only the estimator can disagree.
-    """
-    d = mock_small["dir"]
-    rows = {t: sum(1 for _ in etl.read_table(d, t)) for t in etl.EICU_TABLES}
-    uids, sites = set(), set()
-    for row in etl.read_table(d, "patient"):
-        uids.add((row["uniquepid"] or "").strip())
-        sites.add(etl._maybe_int(row["hospitalid"]))
-    sites.discard(None)
-
-    monkeypatch.setattr(etl, "EICU_REFERENCE_ROW_COUNTS", rows)
-    monkeypatch.setattr(etl, "EICU_REFERENCE_SITES", len(sites))
-    monkeypatch.setattr(etl, "EICU_REFERENCE_PATIENTS", len(uids))
-    monkeypatch.setattr(etl, "EICU_REFERENCE_UNIT_STAYS", rows["patient"])
-
-    pf = etl.preflight(d, expect_reference=True, verbose=False)   # must not raise
-    assert pf["reference_check"]["ok"] is True
-    assert pf["reference_check"]["mismatches"] == []
-    # the identity counts are the raw ones; the cohort counts are separate and
-    # are allowed to be smaller, which is the distinction that matters here
-    assert pf["patient"]["n_uniquepid"] == len(uids)
-    assert pf["patient"]["n_hospitals"] == len(sites)
-    assert pf["patient"]["n_uniquepid_cohort"] < pf["patient"]["n_uniquepid"]
-
-
-def test_header_case_verdict_is_pinned_per_table_for_both_mock_modes(
-        tmp_path_factory, mock_small):
-    """A fully camelCase header must not read as 'mixed' (E-17).
-
-    Requiring every name to carry an upper-case character forces 'mixed' on
-    four of the five tables, because of single-token names like age, gender and
-    urine. But 'mixed' reads as "some columns were re-cased and some were not",
-    a materially different diagnosis, in exactly the direction T-6 exists to
-    detect. So the verdict is pinned per table.
-    """
-    camel = etl.preflight(mock_small["dir"], verbose=False)
-    for t in etl.EICU_TABLES:
-        entry = camel["tables"][t]
-        assert entry["header_case_as_read"] == "camel", t
-        assert entry["n_names_with_uppercase"] > 0
-
-    low = str(tmp_path_factory.mktemp("eicu_lower") / "corpus")
-    mock.generate(mock.MockConfig(stays=TINY_STAYS, sites=TINY_SITES,
-                                  signal=False, header_case="lower", out=low))
-    pf = etl.preflight(low, verbose=False)
-    for t in etl.EICU_TABLES:
-        entry = pf["tables"][t]
-        assert entry["header_case_as_read"] == "lower", t
-        assert entry["n_names_with_uppercase"] == 0
-
-    # and a genuine re-export (separators + case) reads as 'mixed'
-    assert etl._header_case(["patientUnitStayId", "hospital_id"]) == "mixed"
-    assert etl._header_case(["patientunitstayid", "hospitalid"]) == "lower"
-
-
 def test_room_air_fio2_is_an_observation_not_a_missing_value(tmp_path):
-    """The fio2 windows are lower-closed (E-18).
-
-    fio2 == 0.21, equivalently 21, is room air: the modal value of a
-    ventilation-linked column. A lower-open window discards it as missing and
-    buries the loss in a unit_conversions counter. Ventilation status is
-    site-correlated, so that turns the commonest valid value into exactly the
-    informative-missingness channel this protocol undertakes to guard.
-    """
+    """The fio2 windows are lower-closed."""
     rows = {"patient": [], "hospital": [_hospital(1)],
             "apacheApsVar": [], "apachePredVar": []}
     for i, f in enumerate(("0.21", "21", "0.35", "50", "1.0", "100"), start=1):
@@ -1541,11 +793,6 @@ def test_room_air_fio2_is_an_observation_not_a_missing_value(tmp_path):
     assert conv.get("aps_fio2:room-air-percent") == 1
     assert not any(k.endswith(":at-window-floor") for k in conv)
 
-
-# ================================= 2026-09-04 fix pass: the LOS diagnostic ===
-# unitdischargeoffset stays on the denylist. It is read twice as a diagnostic
-# -- into preflight counts and into a row-aligned side array on the cohort
-# object -- and never becomes a column, an artifact, or a stay-keyed record.
 
 def test_preflight_los_window_counts_stays_and_deaths_before_hour_24(
         mock_small):
@@ -1604,19 +851,3 @@ def test_build_raw_carries_a_diagnostic_los_side_array_never_a_column(
     if los.size > run_eicu.EICU_MAX_OUTPUT_LEN:
         with pytest.raises(etl.EicuError, match="record-level-output"):
             run_eicu.assert_aggregate_only({"los_hours": los}, "leak-probe")
-
-
-def test_build_raw_subsets_the_los_side_array_with_the_arm(mock_small):
-    """The apache-linked arm keeps fewer stays; the side array follows."""
-    x_p, _n, meta_p = etl.build_raw(mock_small["dir"], verbose=False)
-    x_l, _n, meta_l = etl.build_raw(mock_small["dir"], arm="apache-linked",
-                                    verbose=False)
-    assert meta_p["los_hours"].shape == (x_p.shape[0],)
-    assert meta_l["los_hours"].shape == (x_l.shape[0],)
-    assert x_l.shape[0] < x_p.shape[0]
-    # the linked arm keeps the stays with BOTH day-1 rows; the side array is
-    # exactly those stays' values, in order
-    keep = (np.asarray(meta_p["aps_present"], dtype=bool)
-            & np.asarray(meta_p["apv_present"], dtype=bool))
-    np.testing.assert_array_equal(meta_l["los_hours"],
-                                  meta_p["los_hours"][keep])

@@ -26,29 +26,9 @@ from experiments import eicu_etl as etl
 from experiments import eicu_mock as mock
 
 
-# ---------------------------------------------------------------------------
-# Sizes for the auxiliary corpora. The canonical small arm is the mock's own
-# default: 180 hospitals / 9000 stays -> 63 carrying calibration sites, so
-# the cluster gate is cleared and the walk is reached; at the frozen B = 0.85
-# the walk declines every rung (measured), and the honesty assertion accepts
-# either outcome (audit 2026-10 GAP-eicu-mock-math-3). The tiny
-# byte-determinism corpus runs signal=False, the one configuration in which
-# generate admits fewer than EICU_MIN_TOTAL_SITES sites.
 TINY_SITES, TINY_STAYS = 60, 900
 DRIFT_STAYS = 2400
 
-# F-D, the unfalsifiable-success failure: too good a result is a leak alarm.
-# The mock's outcome comes from a latent severity at the frozen slope
-# EICU_MOCK_SIGNAL_B = 0.85, so its exact Bayes-optimal AUC is 0.748
-# (0.715 for a score recovering z alone; Phi(0.85/sqrt(2)) = 0.726 is the
-# rare-event binormal approximation) and the shipped clean corpus measures 0.597.
-#
-# The ceiling is therefore derived from that Bayes-optimal value plus a margin.
-# 0.80 leaves ~0.05 of headroom over 0.748 for finite-sample noise and still refuses
-# anything a latent-severity model at B = 0.85 cannot produce. A ceiling far
-# above it -- the audit found 0.98 -- detects only a leak of near-label
-# strength, and let a leak-planted corpus measuring 0.835 through.
-# Ref: audit E-10 (2026-07-31).
 LEAK_AUC_CEILING = 0.80
 
 # The subtle positive control: outcome-correlated APACHE-row absence at this
@@ -60,7 +40,7 @@ LEAK_ABSENCE_RATE = 0.30
 
 # Generous on purpose. The load-bearing assertion is the pandas/pyarrow
 # refusal; this set only has to keep a genuinely new third-party import from
-# passing unnoticed. Ref: audit F16.
+# passing unnoticed.
 _STDLIB_OK = {
     "__future__", "abc", "argparse", "array", "ast", "bisect", "collections",
     "contextlib", "copy", "csv", "dataclasses", "datetime", "decimal", "enum",
@@ -77,18 +57,16 @@ PREFLIGHT_KEYS = {
     "apache_coverage_by_site", "hospital", "categorical_drift", "attrition",
     "fio2_convention", "temperature_convention", "ordinal_value_sets",
     "reference_check", "predictions", "warnings",
-    # Three screens the 2026-07-31 audit added.
-    "outcome_stratified_missingness",   # E-9  outcome-informative absence
-    "apache_absent_los",                # E-9  site channel vs outcome channel
-    "unparseable_tokens",               # E-15 a NULL token that is not ''
+    "outcome_stratified_missingness",
+    "apache_absent_los",
+    "unparseable_tokens",
     # The join-key format profile, so preflight projects the
     # unparseable-join-key and apache-coverage-collapse raises.
-    # Ref: arrival-day audit, amendment A5 (2026-07-31).
-    "join_key_unparseable",             # E-21 an unlinked child table
+    "join_key_unparseable",
 }
 
 # The casing verdict is decidable, so it is pinned per table for both mock
-# header modes rather than accepted as "one of the three". Ref: audit E-17.
+# header modes rather than accepted as "one of the three".
 HEADER_CASE_EXPECTED = {"camel": "camel", "lower": "lower"}
 
 MANIFEST_KEYS = {
@@ -128,7 +106,7 @@ ALLOW_PATIENT = frozenset({
 #   - the APACHE version tag
 #   - the site-constant hospital covariates, read only as diagnostic strata
 # Pinned per table, so a new schema column -- or a column quietly promoted into
-# the allowlist -- fails the exhaustiveness test. Ref: protocol §A.6.
+# the allowlist -- fails the exhaustiveness test.
 NEITHER = {
     "patient": frozenset({
         "patientunitstayid", "patienthealthsystemstayid",
@@ -147,8 +125,6 @@ NEITHER = {
 }
 
 
-# ------------------------------------------------------------------ helpers --
-
 def _gz_hashes(data_dir) -> dict:
     """sha256 of every .csv.gz in a corpus directory, keyed by filename."""
     out = {}
@@ -159,12 +135,7 @@ def _gz_hashes(data_dir) -> dict:
 
 
 def _int_leaf_sum(obj) -> int:
-    """Sum of every integer leaf in a nested counter structure.
-
-    The ETL's counter dicts (sentinel_counts, dedup_counts, ...) are frozen by
-    name but not by internal shape. Summing the leaves asserts "this channel
-    fired" without pinning a nesting the contract leaves open.
-    """
+    """Sum of every integer leaf in a nested counter structure."""
     if isinstance(obj, bool):
         return 0
     if isinstance(obj, (int, np.integer)):
@@ -185,13 +156,6 @@ def _deny_bare() -> set:
     """Denylisted column names with any `table.` qualifier stripped."""
     return {str(c).split(".")[-1].lower() for c, _ in etl.EICU_LEAK_DENYLIST}
 
-
-# ---- minimal hand-built corpora: one planted trap per corpus, no mock -------
-#
-# The mock plants every wart at a rate; these corpora plant exactly one. A
-# regression in a single documented trap then goes red on its own line rather
-# than perturbing an aggregate. Column names and DDL order come from
-# EICU_MOCK_SCHEMA, so the two writers cannot drift apart.
 
 _PATIENT_ROW = dict(
     patientunitstayid="1", patienthealthsystemstayid="1", gender="Male",
@@ -269,12 +233,7 @@ def _hospital(hid):
 
 
 def _write_corpus(dst, rows_by_table) -> str:
-    """Write a five-table gzip-CSV corpus with DDL column names and order.
-
-    Byte-determinism mirrors synth_fixture.TableWriter: a GzipFile with
-    filename="" and mtime=0, wrapped in TextIOWrapper(newline=""), so a planted
-    corpus is reproducible too. csv.writer owns the line endings.
-    """
+    """Write a five-table gzip-CSV corpus with DDL column names and order."""
     os.makedirs(dst, exist_ok=True)
     for table in mock.EICU_MOCK_TABLES:
         cols = [str(c) for c, _ in mock.EICU_MOCK_SCHEMA[table]]
@@ -304,8 +263,6 @@ def _attrition(meta_or_pf) -> dict:
     """Attrition ledger as {step: n_stays}, order asserted separately."""
     return {e["step"]: e["n_stays"] for e in meta_or_pf["attrition"]}
 
-
-# ------------------------------------------------------ end-to-end driver ----
 
 def _run_eicu(data_dir, replicate=0):
     """ETL -> cohorts -> run_certgate on a built corpus, as (rep, ctx)."""
@@ -343,7 +300,7 @@ def _assert_honest(rep, ctx):
     violated on this one target pool (one-sided 95% Wilson LCB of the
     record-pooled answered error <= alpha). A gross-violation screen, not a
     validity check: the certificate bounds R_M over the site population at
-    1 - delta. Ref: audit 2026-10 GAP-unreviewed-tests-4."""
+    1 - delta."""
     parts = rep["decline_partition"]
     assert sum(parts.values()) == ctx["target"].n
     assert "[partition]" in render_text(rep)      # renders without KeyError
@@ -359,8 +316,6 @@ def _assert_honest(rep, ctx):
     return "certified"
 
 
-# ----------------------------------------------------------------- fixtures --
-
 @pytest.fixture(scope="module")
 def mock_small(tmp_path_factory):
     """The canonical small corpus, generated once and never into the repo."""
@@ -371,10 +326,6 @@ def mock_small(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def pipeline_small(mock_small):
-    """The full always-on path: ETL -> split -> impute -> cohorts -> certgate.
-
-    Built once. Re-reading the extract per test is a build error, not a style
-    preference (T-16).
-    """
+    """The full always-on path: ETL -> split -> impute -> cohorts -> certgate."""
     rep, ctx = _run_eicu(mock_small["dir"])
     return dict(rep=rep, **ctx)
