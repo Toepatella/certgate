@@ -2823,5 +2823,418 @@
   "n_hospital_strata_rows": 208,
   "warnings": [
     "[MEASURE] POST-HOC (2026-08-01): the selective reliability panel is a DESCRIPTIVE diagnostic added AFTER the eICU-CRD v2.0 extract was read. It is NOT part of the pre-extract protocol freeze (commit 9f25b491b2554d0a4bd7aaaf44081c185d01715f), it alters no certified quantity, and it settles none of the frozen predictions P1-P7 or failure criteria F-A-F-E. Its bins, seed and bootstrap counts were fixed before it was run on this extract but AFTER the extract had been seen, so they carry NO pre-registration claim. Every figure and number derived from this panel must carry this label."
-  ]
+  ],
+  "los_under_24h": [
+    {
+      "replicate": 0,
+      "operative_alpha": 0.1,
+      "n_pool": 15169,
+      "n_deaths_pool": 1362,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 5020,
+      "n_deaths_lt_24h_pool": 437,
+      "n_answered": 12964,
+      "n_declined": 2205,
+      "n_lt_24h_answered": 4482,
+      "n_lt_24h_declined": 538,
+      "n_deaths_lt_24h_declined": 277
+    },
+    {
+      "replicate": 1,
+      "operative_alpha": 0.1,
+      "n_pool": 22628,
+      "n_deaths_pool": 2014,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 6980,
+      "n_deaths_lt_24h_pool": 648,
+      "n_answered": 20120,
+      "n_declined": 2508,
+      "n_lt_24h_answered": 6414,
+      "n_lt_24h_declined": 566,
+      "n_deaths_lt_24h_declined": 347
+    },
+    {
+      "replicate": 2,
+      "operative_alpha": 0.1,
+      "n_pool": 21727,
+      "n_deaths_pool": 1803,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 6767,
+      "n_deaths_lt_24h_pool": 611,
+      "n_answered": 17555,
+      "n_declined": 4172,
+      "n_lt_24h_answered": 5851,
+      "n_lt_24h_declined": 916,
+      "n_deaths_lt_24h_declined": 394
+    },
+    {
+      "replicate": 3,
+      "operative_alpha": 0.1,
+      "n_pool": 17910,
+      "n_deaths_pool": 1470,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 5735,
+      "n_deaths_lt_24h_pool": 478,
+      "n_answered": 15912,
+      "n_declined": 1998,
+      "n_lt_24h_answered": 5307,
+      "n_lt_24h_declined": 428,
+      "n_deaths_lt_24h_declined": 243
+    },
+    {
+      "replicate": 4,
+      "operative_alpha": 0.1,
+      "n_pool": 20341,
+      "n_deaths_pool": 1873,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 5438,
+      "n_deaths_lt_24h_pool": 549,
+      "n_answered": 18525,
+      "n_declined": 1816,
+      "n_lt_24h_answered": 5053,
+      "n_lt_24h_declined": 385,
+      "n_deaths_lt_24h_declined": 259
+    },
+    {
+      "replicate": 5,
+      "operative_alpha": 0.1,
+      "n_pool": 20764,
+      "n_deaths_pool": 1651,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 5719,
+      "n_deaths_lt_24h_pool": 522,
+      "n_answered": 17772,
+      "n_declined": 2992,
+      "n_lt_24h_answered": 5097,
+      "n_lt_24h_declined": 622,
+      "n_deaths_lt_24h_declined": 341
+    },
+    {
+      "replicate": 6,
+      "operative_alpha": 0.1,
+      "n_pool": 18094,
+      "n_deaths_pool": 1533,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 5267,
+      "n_deaths_lt_24h_pool": 462,
+      "n_answered": 16491,
+      "n_declined": 1603,
+      "n_lt_24h_answered": 4931,
+      "n_lt_24h_declined": 336,
+      "n_deaths_lt_24h_declined": 205
+    },
+    {
+      "replicate": 7,
+      "operative_alpha": 0.1,
+      "n_pool": 15879,
+      "n_deaths_pool": 1345,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 5214,
+      "n_deaths_lt_24h_pool": 397,
+      "n_answered": 13649,
+      "n_declined": 2230,
+      "n_lt_24h_answered": 4754,
+      "n_lt_24h_declined": 460,
+      "n_deaths_lt_24h_declined": 241
+    },
+    {
+      "replicate": 8,
+      "operative_alpha": 0.1,
+      "n_pool": 13667,
+      "n_deaths_pool": 1077,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 5116,
+      "n_deaths_lt_24h_pool": 377,
+      "n_answered": 12369,
+      "n_declined": 1298,
+      "n_lt_24h_answered": 4770,
+      "n_lt_24h_declined": 346,
+      "n_deaths_lt_24h_declined": 186
+    },
+    {
+      "replicate": 9,
+      "operative_alpha": 0.1,
+      "n_pool": 17651,
+      "n_deaths_pool": 1653,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 5245,
+      "n_deaths_lt_24h_pool": 483,
+      "n_answered": 15889,
+      "n_declined": 1762,
+      "n_lt_24h_answered": 4885,
+      "n_lt_24h_declined": 360,
+      "n_deaths_lt_24h_declined": 257
+    },
+    {
+      "replicate": 10,
+      "operative_alpha": 0.1,
+      "n_pool": 23954,
+      "n_deaths_pool": 2486,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 7204,
+      "n_deaths_lt_24h_pool": 735,
+      "n_answered": 21431,
+      "n_declined": 2523,
+      "n_lt_24h_answered": 6661,
+      "n_lt_24h_declined": 543,
+      "n_deaths_lt_24h_declined": 359
+    },
+    {
+      "replicate": 11,
+      "operative_alpha": 0.1,
+      "n_pool": 20661,
+      "n_deaths_pool": 1865,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 6136,
+      "n_deaths_lt_24h_pool": 573,
+      "n_answered": 19006,
+      "n_declined": 1655,
+      "n_lt_24h_answered": 5792,
+      "n_lt_24h_declined": 344,
+      "n_deaths_lt_24h_declined": 220
+    },
+    {
+      "replicate": 12,
+      "operative_alpha": 0.1,
+      "n_pool": 17631,
+      "n_deaths_pool": 1392,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 5494,
+      "n_deaths_lt_24h_pool": 430,
+      "n_answered": 15127,
+      "n_declined": 2504,
+      "n_lt_24h_answered": 4989,
+      "n_lt_24h_declined": 505,
+      "n_deaths_lt_24h_declined": 264
+    },
+    {
+      "replicate": 13,
+      "operative_alpha": 0.1,
+      "n_pool": 27021,
+      "n_deaths_pool": 2447,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 7965,
+      "n_deaths_lt_24h_pool": 744,
+      "n_answered": 24812,
+      "n_declined": 2209,
+      "n_lt_24h_answered": 7468,
+      "n_lt_24h_declined": 497,
+      "n_deaths_lt_24h_declined": 339
+    },
+    {
+      "replicate": 14,
+      "operative_alpha": 0.1,
+      "n_pool": 15383,
+      "n_deaths_pool": 1225,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 4621,
+      "n_deaths_lt_24h_pool": 381,
+      "n_answered": 14150,
+      "n_declined": 1233,
+      "n_lt_24h_answered": 4339,
+      "n_lt_24h_declined": 282,
+      "n_deaths_lt_24h_declined": 179
+    },
+    {
+      "replicate": 15,
+      "operative_alpha": 0.1,
+      "n_pool": 18353,
+      "n_deaths_pool": 1888,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 5382,
+      "n_deaths_lt_24h_pool": 562,
+      "n_answered": 15758,
+      "n_declined": 2595,
+      "n_lt_24h_answered": 4817,
+      "n_lt_24h_declined": 565,
+      "n_deaths_lt_24h_declined": 342
+    },
+    {
+      "replicate": 16,
+      "operative_alpha": 0.1,
+      "n_pool": 16287,
+      "n_deaths_pool": 1445,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 4622,
+      "n_deaths_lt_24h_pool": 391,
+      "n_answered": 14705,
+      "n_declined": 1582,
+      "n_lt_24h_answered": 4318,
+      "n_lt_24h_declined": 304,
+      "n_deaths_lt_24h_declined": 202
+    },
+    {
+      "replicate": 17,
+      "operative_alpha": 0.1,
+      "n_pool": 20116,
+      "n_deaths_pool": 1662,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 5936,
+      "n_deaths_lt_24h_pool": 499,
+      "n_answered": 18536,
+      "n_declined": 1580,
+      "n_lt_24h_answered": 5605,
+      "n_lt_24h_declined": 331,
+      "n_deaths_lt_24h_declined": 211
+    },
+    {
+      "replicate": 18,
+      "operative_alpha": 0.1,
+      "n_pool": 19947,
+      "n_deaths_pool": 1756,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 5510,
+      "n_deaths_lt_24h_pool": 555,
+      "n_answered": 18062,
+      "n_declined": 1885,
+      "n_lt_24h_answered": 5113,
+      "n_lt_24h_declined": 397,
+      "n_deaths_lt_24h_declined": 280
+    },
+    {
+      "replicate": 19,
+      "operative_alpha": 0.1,
+      "n_pool": 22155,
+      "n_deaths_pool": 1869,
+      "n_los_unavailable_pool": 0,
+      "n_lt_24h_pool": 6252,
+      "n_deaths_lt_24h_pool": 540,
+      "n_answered": 20509,
+      "n_declined": 1646,
+      "n_lt_24h_answered": 5895,
+      "n_lt_24h_declined": 357,
+      "n_deaths_lt_24h_declined": 231
+    }
+  ],
+  "top_driver_coef_rank": {
+    "what": "rank of the top abstention driver (abstention_gap_ranking[0]) in the head's |coefficient| ordering over all features; 1 = the largest |coef|. One entry per certified (replicate, rung), the same keys as abstention_gap_ranking.",
+    "by_rung": {
+      "replicate0_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.320479,
+        "abs_coef_rank": 2,
+        "n_features": 161
+      },
+      "replicate1_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.321363,
+        "abs_coef_rank": 2,
+        "n_features": 161
+      },
+      "replicate2_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.336065,
+        "abs_coef_rank": 2,
+        "n_features": 161
+      },
+      "replicate3_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.271084,
+        "abs_coef_rank": 2,
+        "n_features": 161
+      },
+      "replicate4_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.335914,
+        "abs_coef_rank": 2,
+        "n_features": 161
+      },
+      "replicate5_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.309841,
+        "abs_coef_rank": 2,
+        "n_features": 161
+      },
+      "replicate6_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.334516,
+        "abs_coef_rank": 2,
+        "n_features": 161
+      },
+      "replicate7_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.279773,
+        "abs_coef_rank": 2,
+        "n_features": 161
+      },
+      "replicate8_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.312999,
+        "abs_coef_rank": 2,
+        "n_features": 161
+      },
+      "replicate9_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.287335,
+        "abs_coef_rank": 3,
+        "n_features": 161
+      },
+      "replicate10_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.293911,
+        "abs_coef_rank": 2,
+        "n_features": 161
+      },
+      "replicate11_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.288711,
+        "abs_coef_rank": 2,
+        "n_features": 161
+      },
+      "replicate12_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.283789,
+        "abs_coef_rank": 3,
+        "n_features": 161
+      },
+      "replicate13_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.287866,
+        "abs_coef_rank": 3,
+        "n_features": 161
+      },
+      "replicate14_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.344055,
+        "abs_coef_rank": 2,
+        "n_features": 161
+      },
+      "replicate15_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.316489,
+        "abs_coef_rank": 2,
+        "n_features": 161
+      },
+      "replicate16_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.314217,
+        "abs_coef_rank": 2,
+        "n_features": 161
+      },
+      "replicate17_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.329681,
+        "abs_coef_rank": 2,
+        "n_features": 161
+      },
+      "replicate18_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.302013,
+        "abs_coef_rank": 4,
+        "n_features": 161
+      },
+      "replicate19_alpha0.1": {
+        "feature": "aps_motor",
+        "coef": -0.330117,
+        "abs_coef_rank": 2,
+        "n_features": 161
+      }
+    },
+    "summary": {
+      "n": 20,
+      "mode": 2,
+      "min": 2,
+      "max": 4
+    }
+  }
 }
