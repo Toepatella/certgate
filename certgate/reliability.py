@@ -118,7 +118,6 @@ MIN_SITES_FOR_CI = 10           # cluster floor, checked against
 ROUND_DP = 6                    # decimal places, applied once at emit time.
                                 # `settings` is exempt and has to be: LOGIT_EPS
                                 # and IRLS_TOL both collapse to 0.0 at 6 dp
-FIG_DPI = 110                   # matches every existing experiment figure
 CI_STATUSES = ("ok", "empty-bin", "too-few-sites", "degenerate-resamples",
                "undefined-point", "truncated-resamples")
                                 # the complete interval-status vocabulary.
@@ -2127,62 +2126,6 @@ def panel_reliability_rows(panel: dict) -> list:
                 "n_attempts": record["n_attempts"],
             })
     return rows
-
-
-# The two scopes the reliability curve is drawn for, in emitted order. `all` is
-# deliberately absent: reliability/ece/calibration are answered+declined only.
-PANEL_CURVE_SCOPES = ("answered", "declined")
-
-
-def panel_ci_halfwidths(point, ci, ci_status="ok") -> tuple:
-    """(lo, hi) error-bar half-widths around point, clamped at 0.0.
-
-    This is a named function rather than two inline subtractions because a
-    percentile interval need not straddle its own point estimate.
-    site_bootstrap_ci quantiles the resampling distribution and makes no such
-    guarantee; over a few dozen sites a paired ratio-of-sums can land outside
-    its own interval, brier_difference most of all.
-
-    matplotlib raises ValueError: 'yerr' must not contain negative values
-    rather than warning it. An unclamped half-width would then let a descriptive
-    figure abort a certified run after every certification arm had been paid for
-    -- and RP-8's guard prevents that same failure one layer further out.
-
-    Returns (0.0, 0.0) whenever ci is absent or ci_status is not 'ok' -- an
-    interval-free marker, never a fabricated zero-width interval.
-    """
-    if ci is None or ci_status != "ok" or point is None:
-        return (0.0, 0.0)
-    return (max(float(point) - float(ci["lo"]), 0.0),
-            max(float(ci["hi"]) - float(point), 0.0))
-
-
-def panel_reliability_series(panel: dict, scope: str) -> tuple:
-    """The plottable (xs, ys, lo, hi) series for one scope's curve.
-
-    One definition of the drawing contract:
-
-      * an empty bin is absent from the series, never plotted as a zero -- a
-        bin the scope never reached and a bin whose observed rate is 0 are
-        different facts;
-      * an interval is drawn only when its ci_status is 'ok';
-      * the half-widths go through panel_ci_halfwidths, so they can never be
-        negative.
-
-    Returns four equal-length lists, all empty when the scope reaches no bin
-    (the legal all-answered / all-declined shapes).
-    """
-    xs, ys, lo, hi = [], [], [], []
-    for rec in panel["reliability"][scope]:
-        if rec["mean_predicted"] is None or rec["observed"] is None:
-            continue                       # empty bin: absent, never a zero
-        xs.append(rec["mean_predicted"])
-        ys.append(rec["observed"])
-        d_lo, d_hi = panel_ci_halfwidths(rec["observed"], rec.get("ci"),
-                                         rec["ci_status"])
-        lo.append(d_lo)
-        hi.append(d_hi)
-    return xs, ys, lo, hi
 
 
 def panel_headline(panel: dict) -> dict:
