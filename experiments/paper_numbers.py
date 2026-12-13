@@ -11,41 +11,27 @@ Some cells of the released subgroup table are masked to protect small groups,
 so the rows of Table 3 that use them need the unmasked table, which
 run_eicu --private-out writes for a holder of the eICU data.
 
-Tables S7 and S8 come from panel_s2_tables, Table S6 from settle_predictions,
-and the numbers drawn in the figures are checked by render_figures.py.
+Tables S7 and S8 are checked by simulation_tables.py, the numbers drawn in the
+figures by render_figures.py, and Table S6 is scored by settle_predictions.py.
 """
 
 import argparse
-import csv
-import json
 import os
 import re
 import sys
 from decimal import ROUND_HALF_UP, Decimal
 
 import numpy as np
-from scipy.stats import beta
 
 from certgate.certify import margin_floor
+from experiments.common import HERE, exact_interval, read_csv, read_json
+from experiments.label_shift_intervals import population_prevalence
 
-HERE = os.path.dirname(os.path.abspath(__file__))
 DRAFT = os.path.join(HERE, "..", "paper", "draft.md")
 BUDGET = 0.10
 
 
 # ---- reading ----------------------------------------------------------------
-
-def read_csv(name, **where):
-    """Rows of a saved table whose columns equal the given strings."""
-    with open(os.path.join(HERE, name), newline="", encoding="utf-8") as fh:
-        return [r for r in csv.DictReader(fh)
-                if all(r[k] == v for k, v in where.items())]
-
-
-def read_json(name):
-    with open(os.path.join(HERE, name), encoding="utf-8") as fh:
-        return json.load(fh)
-
 
 def column(rows, key):
     return np.array([float(r[key]) for r in rows if r[key] != ""])
@@ -53,13 +39,6 @@ def column(rows, key):
 
 def true(rows, key):
     return [r for r in rows if r[key] == "True"]
-
-
-def exact_interval(k, n):
-    """Clopper-Pearson 95% interval for k of n."""
-    lo = beta.ppf(0.025, k, n - k + 1) if k else 0.0
-    hi = beta.ppf(0.975, k + 1, n - k) if k < n else 1.0
-    return float(lo), float(hi)
 
 
 # ---- checking ---------------------------------------------------------------
@@ -143,6 +122,8 @@ def cohort():
     window = pre["apache_absent_los"]["los_window"]
     check("stays ending before hour 24", window["cohort"]["frac_lt_24h"], "30.0%")
     check("deaths ending before hour 24", window["deaths"]["frac_lt_24h"], "30.6%")
+    cells_read = sum(v["n"] for v in pre["sentinels"]["apacheApsVar"].values())
+    check("cells read, millions", cells_read / 1e6, "4.1")
     missing = pre["outcome_stratified_missingness"]
     n = int(flow["primary-cohort"]["n_stays"])
     for c in ("fio2", "ph", "pco2", "pao2"):
@@ -196,7 +177,7 @@ def certificate():
     check("calibration hospitals", hospitals, "74")
     cert = read_json("out/EICU_certificate.json")["diagnostic"]["feasibility"]
     exact = {r["alpha"]: r for r in read_csv(
-        "out-eicu-composition/EICU_margin_exact.csv", replicate="0")}
+        "out/EICU_margin_exact.csv", replicate="0")}
     for alpha, margin, floor, ratio, proxy in (
             (0.05, "0.0171", "0.0385", "0.44", "0.0166"),
             (0.10, "0.0458", "0.0364", "1.26", "0.0462")):
@@ -216,7 +197,7 @@ def certificate():
 
 def dispersion():
     print("Dispersion across hospitals")
-    d = read_json("hospital-summary/EICU_hospital_summary.json")
+    d = read_json("out/EICU_hospital_summary.json")
     b = d["budgets"]["0.1"]
     check("pools", d["n_pools"], "480")
     check("pools reached", b["n_pools_certified"], "477")
@@ -288,6 +269,8 @@ def deferral():
         PPV=[c["tp"] / (c["tp"] + c["fp"]) for c in answered],
         NPV=[c["tn"] / (c["tn"] + c["fn"]) for c in answered],
         FNR=[c["fn"] / died(c) for c in answered])
+    check("false-negative rate, lowest", min(rates["FNR"]), "0.80")
+    check("false-negative rate, highest", max(rates["FNR"]), "0.90")
     for cells in table("Table S4."):
         v = rates[cells[1]]
         check_cells(f"Table S4, {cells[1]}", cells[2:],
@@ -380,6 +363,10 @@ def model_performance():
         check_cells(f"Table S5, {cells[0]}, {cells[1]}", cells[2:],
                     [v.mean(), v.std(ddof=1), v.min(), v.max()])
     check("model AUC", rows[1].mean(), "0.859")
+    check("its lowest", rows[1].min(), "0.843")
+    check("its highest", rows[1].max(), "0.871")
+    check("calibration slope, answered", rows[9].mean(), "0.98")
+    check("calibration slope, deferred", rows[12].mean(), "0.86")
     check("APACHE-IVa AUC", rows[3].mean(), "0.860")
     check("model AUC, answered", rows[5].mean(), "0.810")
     check("APACHE-IVa AUC, answered", rows[7].mean(), "0.820")
@@ -432,10 +419,10 @@ def screens():
         check(f"prevalence ratio, {name}", missing[name]["prevalence_ratio"],
               quoted)
 
-    arm = read_csv("out-sens/EICU_pooled.csv", alpha="0.1")
+    arm = read_csv("out/EICU_sens_pooled.csv", alpha="0.1")
     issued = true(arm, "certified")
     assert (len(issued), len(arm)) == (19, 20)
-    assert not true(read_csv("out-sens/EICU_pooled.csv", alpha="0.05"),
+    assert not true(read_csv("out/EICU_sens_pooled.csv", alpha="0.05"),
                     "certified")
     check("sensitivity arm, answered fraction",
           column(issued, "coverage").mean(), "0.838")
@@ -485,11 +472,11 @@ def simulation():
           "194")
     check("secondary mode, inputs failed a check",
           reasons.count("bbse-misspecified"), "6")
-    probe = read_json("out-bbse-probe/BBSE_probe.json")
-    check("population prevalence before", probe["truth"]["pi_s"], "0.104")
-    check("population prevalence after", probe["truth"]["pi_pop_target"], "0.231")
-    miss = [c["coverage_among_certifiable_fits"]["joint_four"]["miss"]
-            for c in probe["cells"].values()]
+    check("population prevalence before", population_prevalence(0.095), "0.104")
+    check("population prevalence after", population_prevalence(0.22), "0.231")
+    fits = read_csv("out/label_shift_intervals.csv", declined="False")
+    miss = [np.mean([r["covers_joint4"] == "False" for r in fits
+                     if r["n_aux"] == n]) for n in ("36", "42", "74")]
     check("joint miscoverage, lowest", min(miss), "0.042")
     check("joint miscoverage, highest", max(miss), "0.056")
     odds = [b["rho_point"] for b in
@@ -552,19 +539,21 @@ def bounds():
 
 def boundary():
     print("Boundary check, supplement A")
-    d = read_json("boundary-level/BOUNDARY_level.json")["headline"]
-    one, walk = d["highest_single_test"], d["highest_walk"]
-    check("settings", d["n_single_test_cells"], "87")
-    check("highest rate, single test", one["rate"], "4.54%")
-    check("its interval, low", one["ci95_lo"], "4.48%")
-    check("its interval, high", one["ci95_hi"], "4.61%")
-    check("highest rate, whole walk", walk["rate"], "4.7%")
-    check("its interval, low", walk["ci95_lo"], "4.44%")
-    check("its interval, high", walk["ci95_hi"], "5.03%")
-    assert d["lowest_control_rate"] >= 0.35
-    silent = [r for r in read_csv("boundary-level/BOUNDARY_level.csv")
-              if r["part"] == "single test" and int(r["certified"]) == 0]
-    check("settings with no certificate", len(silent), "62")
+    rows = read_csv("out/boundary_level.csv")
+    single = [r for r in rows if r["part"] == "single test"]
+    walks = [r for r in rows if r["part"] == "walk"]
+    check("settings", len(single), "87")
+    check("settings with no certificate",
+          sum(r["certified"] == "0" for r in single), "62")
+    for name, group, rate, lo, hi in (
+            ("single test", single, "4.54%", "4.48%", "4.61%"),
+            ("whole walk", walks, "4.7%", "4.44%", "5.03%")):
+        worst = max(group, key=lambda r: float(r["rate"]))
+        check(f"highest rate, {name}", float(worst["rate"]), rate)
+        check("its interval, low", float(worst["ci95_lo"]), lo)
+        check("its interval, high", float(worst["ci95_hi"]), hi)
+    control = [r for r in rows if r["part"] == "walk control"]
+    check("the control's lowest rate", min(column(control, "rate")), "35%")
 
 
 def main(argv=None):

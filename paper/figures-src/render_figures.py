@@ -139,7 +139,7 @@ def fig2():
 def fig3():
     """EICU_hospital_summary.json: hospital pools at the 10% budget, grouped
     by size so that nothing drawn belongs to one hospital."""
-    with open(DATA.parent / "hospital-summary" / "EICU_hospital_summary.json",
+    with open(DATA / "EICU_hospital_summary.json",
               encoding="utf-8") as f:
         doc = json.load(f)
     d = doc["budgets"]["0.1"]

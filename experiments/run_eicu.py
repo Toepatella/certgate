@@ -22,35 +22,20 @@ CLI:
             [--arm primary|apache-complete] [--replicates N] [--quick]
             [--no-reference-check] [--private-out DIR]
 
---private-out takes the per-hospital rows, which are never released or
-committed; --out gets their grouped summary.
+--private-out takes the per-hospital rows and the unmasked subgroup table,
+which are never released or committed; --out gets the grouped summary and the
+masked table.
 
 --data and --out are both required in both modes; --out has no default
 because the summary and provenance are written even when a run aborts, and
-the frozen release directory experiments/out/ must never be the accident. --preflight short-circuits after the profile.
+the saved results in experiments/out/ must never be overwritten by accident.
+--preflight short-circuits after the profile.
 --replicates defaults to 1; the validity-replication arm is --replicates 20
-(= eicu_etl.EICU_SPLIT_REPLICATES). --quick caps replicates at 2 and skips
-figures.
+(= eicu_etl.EICU_SPLIT_REPLICATES). --quick caps replicates at 2.
 
-Deliberate deviations from the run_synthetic house conventions:
-
-  * _rm_on_pool and _per_site_exceed_frac are imported from run_synthetic,
-    never re-implemented. They are the exact quantities the paper's synthetic
-    numbers use, and a private copy would let the real-data numbers drift from
-    the synthetic ones silently.
-  * eICU tables are written ASCII-strict (_write_table). eICU categorical
-    literals may carry non-ASCII, and a crash beats a mojibake cell.
-  * The summary is EICU-SUMMARY.md and NEVER summary.md.
-    run_synthetic._existing_summary_blocks matches ^## (E\\d) -- a single digit
-    -- so an ## EICU section placed there would be unparseable and silently
-    clobbered by the next partial --only rerun.
-  * Structural outcomes are read from report["reason"] and row["status"], never
-    from exception-or-not. run_certgate returns a gated report
-    (insufficient-clusters, pool-too-small) rather than raising, so code that
-    only catches exceptions reads a gated run as a successful certification of
-    nothing.
-
-Refs: SPEC "Real-data protocol (eICU-CRD v2.0)"; threat T-12.
+Structural outcomes are read from report["reason"] and row["status"], never from
+exception-or-not: run_certgate returns a report with a reason
+(insufficient-clusters, pool-too-small) rather than raising.
 """
 
 import argparse
@@ -62,9 +47,6 @@ import os
 import re
 import sys
 
-import matplotlib
-matplotlib.use("Agg")                       # headless: no interactive display
-import matplotlib.pyplot as plt
 import numpy as np
 
 from certgate.constants import (SEED, ALPHA_LADDER, DELTA, M_INFLUENCE,
@@ -75,21 +57,12 @@ from certgate.model import fit_head
 from certgate.harness import hard_violation
 from certgate.pipeline import run_certgate
 from certgate.report import render_text, provenance
-from certgate.explain import (cohort_abstention_profile,
-                              gaussian_conditional_shapley_matrix)
+from certgate.explain import cohort_abstention_profile
 from certgate import reliability as rp
 from experiments import eicu_etl as etl
 from experiments import release_rule
-from experiments.run_synthetic import (_rm_on_pool, _per_site_exceed_frac,
-                                       _write_csv, _rate, _row_for)
-
-# _write_csv is imported because the SPEC's import surface names it. The eICU
-# tables deliberately do not use it -- see _write_table, where locale-default
-# encoding would write a mojibake cell instead of crashing.
-# Do not let an F401 autofix strip it. tests/test_eicu_run.py pins the identity
-# run_eicu._write_csv is run_synthetic._write_csv.
-# _row_for (the certified-tier row for one rung, or None on a gated report) is
-# the same lookup the synthetic tables use; that identity is pinned too.
+from experiments.run_synthetic import (certified_row, per_site_exceed_frac,
+                                       rm_on_pool)
 
 EICU_OUT_PREFIX = "EICU"
 EICU_MAX_OUTPUT_LEN = 512        # > 208 sites; per-hospital pools can be shorter (some under 10 records), so the cap does not catch their record-level arrays -- only EICU_FORBIDDEN_OUT_KEYS does, under a listed key
@@ -103,8 +76,7 @@ EICU_FORBIDDEN_OUT_KEYS = ("stay_id", "patient_id", "admission_id", "site_raw",
 # added to _certification_blocks without this edit is dropped with no error.
 EICU_SUMMARY_SECTIONS = ("EICU-PREFLIGHT", "EICU-PREDICTIONS",
                          "EICU-POOLED", "EICU-PERSITE", "EICU-COMPARATOR",
-                         "EICU-RELIABILITY", "EICU-SUBGROUPS",
-                         "EICU-FAITHFULNESS")
+                         "EICU-RELIABILITY", "EICU-SUBGROUPS")
 
 # Post-hoc subgroup descriptives. They carry no pre-registration claim: the
 # dimensions and age bands were chosen after the extract was read.
@@ -114,12 +86,9 @@ EICU_SUMMARY_SECTIONS = ("EICU-PREFLIGHT", "EICU-PREDICTIONS",
 # adding no new threshold constant.
 # One marginal dimension at a time, never crossed, never per-hospital x
 # subgroup.
-# "aps_present" was APPENDED LAST on 2026-09-04 (SPEC pin amendment, fix
-# pass): it stratifies by whether a day-1 apacheApsVar row exists, from the
+# "aps_present" was APPENDED LAST on 2026-09-04: it stratifies by whether a day-1 apacheApsVar row exists, from the
 # cohort's own presence column, so the five dimensions before it keep their
 # rows and their order in every EICU_subgroups.csv already on disk.
-# Ref: SPEC pin amendment, revision-2 item 3b; panel item S2-36; A5/A6
-# discipline.
 EICU_SUBGROUP_DIMS = ("age_band", "gender", "ethnicity",
                       "hospitaladmitsource", "unittype", "aps_present")
 # The gloss the aps_present levels carry in the EICU-SUBGROUPS block. A row
@@ -129,7 +98,7 @@ EICU_SUBGROUP_DIM_NOTES = {
         "present = a day-1 apacheApsVar row exists for the stay; absent = no "
         "day-1 APACHE row: APACHE-ineligible admission types, stays that "
         "ended before the day-1 window closed, and hospitals that filed no "
-        "APACHE rows. Absence is outcome-informative (audit E-9), which is "
+        "APACHE rows. Absence is outcome-informative, which is "
         "why it is reported as a subgroup rather than imputed away.")}
 # ICU length of stay is a DENYLISTED feature (unitdischargeoffset). The
 # runner reads it as a diagnostic only, to count the stays and deaths that
@@ -196,36 +165,14 @@ _RELIABILITY_NOTES = {
         "fields are the only intervals here with a coverage claim."),
 }
 
-# Post-hoc attribution value-function contrast. The deployed attributions are
-# interventional Shapley values (explain.py). This block measures how far the
-# conditional values -- the Gaussian value function of Aas et al. 2021 -- move
-# the abstention-driver reading on the top k drivers.
-# The driver set uses the same rule and depth as abstention_gap_ranking, so the
-# cross-check below covers every feature in the sub-game, and the covariance
-# comes from S_train only.
-# Same A6 discipline as the subgroups block: labeled in two places, certifies
-# nothing, consumes no _rng draw.
-# Ref: SPEC pin amendment, 2026-08-21 venue-fit pass; decision-letter item 9 /
-# S1-12; audit V20.
-# Clarification (2026-10-29, audit 2026-10 explain-2): the Gaussian conditional
-# value function is exact only if the k drivers are jointly Gaussian. On eICU
-# no driver is: binary and ordinal values, plus mean-imputed point masses at
-# z = 0. The APPROXIMATION the label names therefore covers the whole
-# sub-game, not only the binary and __missing indicators. The label string is
-# written into released CSVs and stays unchanged.
-EICU_FAITHFULNESS_TOP_K = 10     # 2^10 coalitions, enumerated exactly
-EICU_FAITHFULNESS_LABEL = (
-    "[MEASURE] POST-HOC ATTRIBUTION VALUE-FUNCTION CONTRAST (2026-08-21): "
-    "computed after the extract was read; certifies nothing, settles no "
-    "registered prediction or failure criterion, and no certified quantity "
-    "descends from it. Interventional (deployed) vs Gaussian-conditional "
-    "Shapley values on the top-k abstention drivers; the Gaussian conditional is "
-    "an APPROXIMATION for binary and __missing indicator features.")
+SUBGROUP_FIELDS = ("post_hoc", "replicate", "arm", "dim", "level", "n",
+                   "n_answered", "coverage", "answered_err_rate",
+                   "answered_pos_rate", "declined_err_rate",
+                   "declined_pos_rate", "status")
 
 # Executable forms of the pre-declared failure criteria. They are literals here
 # rather than prose in a paper, so a run cannot quietly skip an alarm registered
 # against it before the data arrived.
-# Ref: EICU-PROTOCOL section 10.
 EICU_FB_MIN_COVERAGE = 0.20      # F-B: a certificate at 5% coverage is a decline in a hat
 EICU_FD_COVERAGE_ALARM = 0.90    # F-D leg 3: alpha=0.05 + coverage > this ...
 EICU_FD_RM_ALARM = 0.01          # ... + fresh-pool R_M under this = LEAK ALARM
@@ -237,7 +184,6 @@ EICU_FE_MIN_SITES = 200          # F-E: below this the estimand's population mov
 # coverage > 0.90 and R_M < 0.01 let a leak certifying alpha = 0.10 at coverage
 # 0.86 pass underneath it, demonstrated in-harness with outcome-correlated
 # APACHE-row absence.
-# Ref: audit E-10 (2026-07-31).
 EICU_LEAK_AUC_CEILING = 0.90      # APACHE-IVa, a purpose-built day-1 score, reaches
                                   # ~0.87 on eICU hospital mortality. A 161-column
                                   # logistic head that beats it from the same inputs
@@ -256,7 +202,6 @@ EICU_TOP_GAP_FEATURES = 10       # abstention_gap_ranking depth (settles P4)
 # They stay on the allowlist only as long as outcome_screen clears them. Their
 # univariate AUC goes to EICU_diagnostics.json every run, so the question is
 # answered from the data rather than from a DDL comment.
-# Ref: audit E-19 (2026-07-31).
 EICU_TIMING_UNVERIFIED = ("activetx", "thrombolytics", "graftcount",
                           "electivesurgery", "ventday1", "oobventday1",
                           "oobintubday1", "ima", "midur")
@@ -281,8 +226,7 @@ def assert_aggregate_only(obj, where) -> None:
     rows is itself an aggregate quantity -- replicates x hospitals x rungs
     legitimately exceeds 512 at --replicates 20. Any single cell carrying 512+
     values is a record-level array by construction.
-
-    Refs: SPEC "Real-data protocol"; threat T-17."""
+    """
     stack = [(obj, str(where))]
     while stack:
         node, path = stack.pop()
@@ -316,7 +260,7 @@ def assert_aggregate_only(obj, where) -> None:
 
 
 def _json_ready(obj):
-    """JSON-serialisable projection of a payload (SPEC report.py's V25 rule).
+    """JSON-serialisable projection of a payload.
 
     numpy scalars and arrays become python. Tuples and sets become lists, with
     sets sorted -- an unsorted set would make the artifact non-deterministic
@@ -384,7 +328,7 @@ def _write_json(path, payload, where, *, per_item_keys=()):
 def _write_table(path, rows, fieldnames, where):
     """Write one eICU CSV, ASCII-strict and gated row by row.
 
-    A deliberate deviation from run_synthetic._write_csv, which uses the locale
+    Unlike common.write_csv, which uses the locale
     default (cp1252 on this host). eICU categorical literals may carry
     non-ASCII, and cp1252 would encode them into a cell that reads back as
     mojibake instead of failing. All eICU cell content is ASCII by construction
@@ -429,8 +373,13 @@ def _csv_cell(v):
 
 # --------------------------------------------------------------- helpers ---
 
+def _rate(k, n):
+    """k / n to four decimals; None when there is nothing to divide by."""
+    return round(k / n, 4) if n else None
+
+
 def _say(verbose, msg, err=False):
-    """Console line with the literal `[eicu] ` prefix (SPEC "Real-data protocol")."""
+    """Console line with the literal `[eicu] ` prefix."""
     if verbose or err:
         print(f"[eicu] {msg}", file=(sys.stderr if err else sys.stdout))
 
@@ -439,7 +388,8 @@ def _alpha_key(alpha):
     """Rung key as a string, "0.05" or "0.1", matching diagnostic["feasibility"].
 
     A float dict key survives json.dump only by silent stringification, and
-    str(0.10) is "0.1"."""
+    str(0.10) is "0.1".
+    """
     return str(float(alpha))
 
 
@@ -447,7 +397,8 @@ def _site_sort_key(label):
     """Deterministic, readable ordering for hosp-<int> labels.
 
     Sorts by the numeric suffix when it parses, else by the raw string. Never
-    hash order."""
+    hash order.
+    """
     text = str(label)
     if text.startswith(etl.EICU_SITE_PREFIX):
         tail = text[len(etl.EICU_SITE_PREFIX):]
@@ -464,8 +415,7 @@ def _mode_text(d, *, skip=None, default=None):
     survives the skip. With skip="covering" on a certified row the survivors
     are the modes that did not back the deployed threshold -- the silent BBSE
     non-contribution signal prediction P3 needs from the released tables.
-
-    Refs: report.py _combine_alpha's mode_outcomes; fixture audit 2026-07-25."""
+    """
     if not d:
         return None
     parts = []
@@ -481,7 +431,7 @@ def _mode_text(d, *, skip=None, default=None):
 def _eval_rung(head, report, alpha, pool_x, pool_y):
     """Score one rung of one report against the oracle labels of its pool.
 
-    The eICU analogue of run_synthetic._cert_eval, plus the fields the eICU
+    Like run_synthetic.score_on_target, plus the fields the eICU
     tables carry: tau_idx, deploy_mode, modes, and the non-contributing-mode
     text. Structural gates are read from report["reason"] and rung outcomes
     from row["status"] -- a tier == "certified" row can still be
@@ -489,13 +439,13 @@ def _eval_rung(head, report, alpha, pool_x, pool_y):
 
     tau is rounded to 6 dp for the tables only; tau_raw is the deployed float64
     threshold, and every re-scoring of the pool uses it -- round(TAU_GRID[14], 6)
-    == 0.83 is one ulp below the deployed 0.8300000000000001 (SPEC RP-7).
-    Ref: audit 2026-10 explain-13 / EICU-11."""
+    == 0.83 is one ulp below the deployed 0.8300000000000001.
+    """
     out = dict(certified=False, tau=None, tau_raw=None, tau_idx=None,
                deploy_mode=None, modes=None, coverage=None, n_answered=0,
                answered_err_rate=None, hard=False,
                decline_reason=report.get("reason"))
-    row = _row_for(report, alpha)
+    row = certified_row(report, alpha)
     if row is None:                      # gated exit: reason already carried
         return out
     if row["status"] != "certified":
@@ -521,7 +471,6 @@ def _eval_rung(head, report, alpha, pool_x, pool_y):
 # Identity binding, not a re-implementation: the ETL's tie-averaged
 # Mann-Whitney AUC, bound by name so a clone cannot drift from it.
 # tests/test_eicu_run.py asserts that identity.
-# Ref: SPEC module DAG note.
 _auc = etl._rank_auc
 
 
@@ -533,7 +482,8 @@ def _missingness_columns(feature_names):
     outcome-informative: the day-1 APACHE window does not close for a stay that
     ends because the patient died, so whole-row absence is a partial outcome
     proxy with no column name. Ablating them is the leak probe with the power
-    the AUC ceiling alone lacks."""
+    the AUC ceiling alone lacks.
+    """
     miss = [j for j, n in enumerate(feature_names)
             if n.endswith("__missing") or n in ("aps_present", "apv_present")]
     keep = [j for j in range(len(feature_names)) if j not in set(miss)]
@@ -548,7 +498,8 @@ def _leak_probe(train, cal, feature_names):
     and reports the AUC that costs. Both numbers reach EICU_pooled.csv and
     EICU_diagnostics.json, so the check exists on the real extract, where the
     mock's Bayes-optimal ceiling does not apply and only a runtime number can
-    bound it."""
+    bound it.
+    """
     out = dict(head_auc_oos=None, head_auc_ablated=None, ablation_drop=None,
                auc_ceiling=EICU_LEAK_AUC_CEILING,
                ablation_max_drop=EICU_LEAK_ABLATION_MAX_DROP,
@@ -591,11 +542,12 @@ def _summary_stats(values):
 # -------------------------------------------------------------- preflight ---
 
 def _preflight_blocks(pf):
-    """Derive the EICU-PREFLIGHT and EICU-PREDICTIONS sections (threat T-18).
+    """Derive the EICU-PREFLIGHT and EICU-PREDICTIONS sections.
 
     The predictions block is written in preflight mode, before any certificate
     exists. A pre-registration that could be edited after the data landed is not
-    a pre-registration."""
+    a pre-registration.
+    """
     if not pf:
         return {}
     tables = pf.get("tables") or {}
@@ -652,7 +604,8 @@ def run_preflight(data_dir, out, *, reference_check=True, verbose=True) -> dict:
     against EICU_REFERENCE_* into an EicuError
     (reason=reference-row-count-mismatch). Pass it for the real extract; drop it
     with --no-reference-check for the mock corpus. That raise is the
-    pre-declared protocol failure F-C: the run stops and writes no numbers."""
+    pre-declared protocol failure F-C: the run stops and writes no numbers.
+    """
     os.makedirs(out, exist_ok=True)
     _say(verbose, f"preflight on {data_dir} "
                   f"(reference_check={bool(reference_check)}) -- profiling "
@@ -675,13 +628,14 @@ def run_preflight(data_dir, out, *, reference_check=True, verbose=True) -> dict:
 # ---------------------------------------------------------- certification ---
 
 def _reference_check(meta):
-    """Cheap extract-identity check from the attrition ledger (threat T-6).
+    """Cheap extract-identity check from the attrition ledger.
 
     The full five-table check belongs to preflight. Here the ledger's first step
     already carries the raw patient row count and hospital count, so a wrong
     download or a v2.0.1 extract is visible for free. It is reported, never
     raised: run_certification's signature has no off-switch, and the mock corpus
-    legitimately fails it."""
+    legitimately fails it.
+    """
     ledger = {d.get("step"): d for d in (meta.get("attrition") or [])}
     raw = ledger.get("raw-unit-stays") or {}
     n_stays, n_sites = raw.get("n_stays"), raw.get("n_sites")
@@ -698,7 +652,7 @@ def _reference_check(meta):
 
 
 def _attrition_rows(meta, arm, warnings):
-    """Attrition ledger rows in the frozen step order (SPEC EICU_ATTRITION_STEPS)."""
+    """Attrition ledger rows in the frozen step order."""
     ledger = {d.get("step"): d for d in (meta.get("attrition") or [])}
     rows = []
     for step in etl.EICU_ATTRITION_STEPS:
@@ -729,8 +683,9 @@ def _site_coverage(meta):
     Those arrays are site_raw, aps_present and apv_present. They are read here
     rather than from meta['site_meta'], so the per-site table and the dispersion
     diagnostic come from one code path. Site-informative missingness is the
-    covariate-shift channel CertGate v2 scope-cut (threat T-3): it must be
-    measured, never imputed away."""
+    covariate-shift channel CertGate v2 scope-cut: it must be
+    measured, never imputed away.
+    """
     site_raw = np.asarray([str(s) for s in meta["site_raw"]])
     aps = np.asarray(meta["aps_present"], dtype=bool)
     apv = np.asarray(meta["apv_present"], dtype=bool)
@@ -750,7 +705,8 @@ def _site_missing_share(x_raw, meta):
 
     Its dispersion across hospitals is the site-informative-missingness
     diagnostic the protocol registers as threat T-3. Measured on the raw matrix,
-    before impute erases the evidence."""
+    before impute erases the evidence.
+    """
     cols = np.asarray(meta.get("imputable_cols") or [], dtype=int)
     site_raw = np.asarray([str(s) for s in meta["site_raw"]])
     labels, inv = np.unique(site_raw, return_inverse=True)
@@ -767,8 +723,8 @@ def _site_missing_share(x_raw, meta):
 def _coverage_bands(coverage_by_site, key):
     """Site counts per APACHE-coverage band, plus the zero-coverage count.
 
-    Those zero-coverage hospitals are what an APACHE filter would delete
-    (threat T-4)."""
+    Those zero-coverage hospitals are what an APACHE filter would delete.
+    """
     vals = np.asarray([d[key] for d in coverage_by_site.values()],
                       dtype=np.float64)
     bands = []
@@ -786,7 +742,7 @@ def _coverage_bands(coverage_by_site, key):
 def _hospital_strata(data_dir, warnings):
     """Site-constant hospital covariates, read from the hospital table.
 
-    SPEC A.6: the hospital table contributes no features. numbedscategory,
+    The hospital table contributes no features. numbedscategory,
     teachingstatus and region are site-constant, so under a site-as-unit design
     their coefficients would be identified from ~75 between-site observations
     rather than ~60k records. They are also the cleanest site proxies available.
@@ -795,7 +751,8 @@ def _hospital_strata(data_dir, warnings):
     the ETL's own contracted reader. No second CSV parser, no undeclared
     dependency, and the values never touch x. Missing or unreadable strata
     degrade to None cells plus a warning, because a diagnostic must not abort a
-    certification run."""
+    certification run.
+    """
     out = {}
     try:
         for row in etl.read_table(data_dir, "hospital"):
@@ -824,7 +781,8 @@ def _site_stratum(site, hospital_strata):
     carries these keys, so nothing else is consulted and nothing is guessed: a
     site with no row yields empty cells and increments the miss count, so an
     all-empty stratum column shows up in the diagnostics rather than reading
-    as silently blank."""
+    as silently blank.
+    """
     rec = hospital_strata.get(site)
     if not isinstance(rec, dict):
         return dict(numbedscategory=None, teachingstatus=None, region=None,
@@ -841,7 +799,8 @@ def _abstention_ranking(head, target_x, tau, feature_names,
     Computed with explain.cohort_abstention_profile at every certified rung, not
     only the operative one the report happens to carry. An empty answered or
     declined population yields an empty ranking, never an argsort of an all-NaN
-    gap -- that fabricated feature 0 as the top driver (audit V22)."""
+    gap -- that fabricated feature 0 as the top driver.
+    """
     ans = head.score(target_x) >= float(tau)
     prof = cohort_abstention_profile(head, target_x, ans)
     order = np.asarray(prof["gap_ranking"], dtype=int).ravel()
@@ -869,7 +828,8 @@ def _top_driver_coef_rank(head, feature_names, ranking):
     Rank 1 is the largest |coef| among all EICU_N_FEATURES standardized-space
     coefficients. The reading the paper makes -- the top driver of abstention
     is not simply the head's biggest weight -- is a claim about this number,
-    so it is emitted rather than left to a reader with the certificate."""
+    so it is emitted rather than left to a reader with the certificate.
+    """
     if not ranking:
         return dict(feature=None, coef=None, abs_coef_rank=None,
                     n_features=len(feature_names))
@@ -908,7 +868,8 @@ def _los_under_24h_row(los_hours, y, answered, replicate, operative_alpha,
 
     los_hours is the diagnostic-only per-stay array (NaN where the extract
     carried no offset), y the pool's bool labels, answered the deployed mask or
-    None when no rung certified. Every value returned is a count."""
+    None when no rung certified. Every value returned is a count.
+    """
     los = np.asarray(los_hours, dtype=np.float64)
     y = np.asarray(y, dtype=bool)
     fin = np.isfinite(los)
@@ -934,7 +895,8 @@ def _share_75plus(x, feature_names):
     """Share of rows aged 75+ among rows whose age was recorded, or None.
 
     Same rule as _subgroup_masks: an imputed age carries the S_train mean and
-    is excluded through its age__missing sibling."""
+    is excluded through its age__missing sibling.
+    """
     idx = {n: i for i, n in enumerate(feature_names)}
     age = np.asarray(x[:, idx["age"]], dtype=np.float64)
     known = (x[:, idx["age__missing"]] == 0.0 if "age__missing" in idx
@@ -949,7 +911,8 @@ def _bbse_block(report):
 
     diagnostic["bbse"] is None wholesale on a gated exit, and otherwise carries
     the stable key set. So every key is indexable, and None means "not computed"
-    rather than KeyError (audit V25)."""
+    rather than KeyError.
+    """
     d = (report.get("diagnostic") or {}).get("bbse")
     if not d:
         return dict(fitted=False, reason=None, n_target_sites=None,
@@ -965,9 +928,10 @@ def _bbse_block(report):
 def _strip_report(report, feature_names):
     """Certificate-level projection of one report, with arrays stripped.
 
-    answered_mask is replaced by its .sum() (threat T-17). The key itself does
+    answered_mask is replaced by its .sum(). The key itself does
     not survive -- it is in EICU_FORBIDDEN_OUT_KEYS -- so the count is emitted
-    as n_answered and the compliance gate stays a gate, not a special case."""
+    as n_answered and the compliance gate stays a gate, not a special case.
+    """
     diag = dict(report.get("diagnostic") or {})
     prof = diag.get("abstention_profile")
     if prof:
@@ -1000,7 +964,8 @@ def _build_cohorts(x, y_raw, site_raw, idx, arm, replicate):
     held-out hospital may legitimately be all-Alive at ~9% prevalence, and that
     opt-in is the sole sanctioned relaxation. Labels flow as raw two-valued
     strings so coerce_labels owns the two-value contract; a hand-built bool
-    array would bypass it."""
+    array would bypass it.
+    """
     cohorts = {}
     for split in ("train", "aux", "cal", "target"):
         sel = np.asarray(idx[split], dtype=int)
@@ -1028,7 +993,8 @@ def _auc_brier(p, y):
     """(AUC, Brier) of probabilities p against bool labels y, 6 dp.
 
     AUC is None on a one-class subset (the ETL's tie-averaged rank AUC says
-    so itself); Brier is always defined on a non-empty subset."""
+    so itself); Brier is always defined on a non-empty subset.
+    """
     y = np.asarray(y, dtype=bool)
     p = np.asarray(p, dtype=np.float64)
     if p.size == 0:
@@ -1046,7 +1012,8 @@ def _comparator_row(head, report, alpha, target, comparator_p, replicate):
     mapped -1 to NaN. Coverage of that column is site-correlated, so the
     comparator is scored on the answered records that carry it, and the
     subset-matched CertGate error is reported beside it rather than compared
-    across different denominators."""
+    across different denominators.
+    """
     row = dict(replicate=replicate, alpha=alpha, n_answered=0,
                certgate_answered_err=None, apache_iva_brier_answered=None,
                apache_iva_auc_answered=None, n_apache_available=0,
@@ -1068,7 +1035,7 @@ def _comparator_row(head, report, alpha, target, comparator_p, replicate):
         row["apache_iva_auc_pool"], row["apache_iva_brier_pool"] = \
             _auc_brier(p[avail_pool], y_pool[avail_pool])
     row["_n_pool"] = int(y_pool.size)
-    cert = _row_for(report, alpha)
+    cert = certified_row(report, alpha)
     if cert is None or cert["status"] != "certified":
         return row, None
     tau = float(cert["tau"])
@@ -1132,7 +1099,7 @@ _FAILURE_NOTES = {
             "two depend on NEITHER alpha NOR coverage: the old "
             "single-leg form was demonstrated to pass underneath an "
             "outcome-correlated-missingness leak that certified "
-            "alpha=0.10 at coverage 0.86 (2026-07-31 audit, E-10). If "
+            "alpha=0.10 at coverage 0.86. If "
             "ANY leg fires the run is FAILED until the denylist, the "
             "first-stay/dedup logic and the APACHE presence channel are "
             "re-audited; it is never reported as a headline. Prediction "
@@ -1161,7 +1128,8 @@ def _failure_criteria(pooled_rows, site_counts, n_replicates):
     pooled rows carry from the unrounded values (rm_fd_alarm,
     leak_auc_alarm, leak_ablation_alarm). The rounded rm_exceed_rate and
     mean_operative_coverage are display only, so a value that rounds onto a
-    threshold cannot flip a criterion (audit 2026-10 GAP-unreviewed-tests-5)."""
+    threshold cannot flip a criterion.
+    """
     ops = {}
     for row in pooled_rows:
         if not row["certified"]:
@@ -1246,153 +1214,8 @@ def _failure_criteria(pooled_rows, site_counts, n_replicates):
     }
 
 
-def _reliability_figure(out, panel_payloads, verbose):
-    """The post-hoc panel figure; its title carries the label.
-
-    A real-extract figure must carry that label on its face, not only in the
-    JSON beside it.
-
-    The empty-bin, ci_status and clamped-half-width rules are not restated here.
-    They live once in rp.panel_reliability_series and rp.panel_ci_halfwidths,
-    which run_synthetic's E6 figure reads too. That matters beyond tidiness: an
-    unclamped half-width makes matplotlib raise, and this function runs inside
-    run_certification before the summary is written, so a descriptive figure
-    would take a 20-replicate certified run down with it."""
-    if not panel_payloads:
-        # A previous run into the same --out may have left its own panel figure
-        # here. With zero panels this run, that stale PNG would sit beside an
-        # EICU-SUMMARY.md reporting n_panels: 0 and read as current output.
-        # Remove it rather than leave last run's curves in place.
-        stale = os.path.join(out, f"{EICU_OUT_PREFIX}_reliability_panel.png")
-        if os.path.exists(stale):
-            os.remove(stale)
-            _say(verbose, f"removed stale {EICU_OUT_PREFIX}"
-                          f"_reliability_panel.png (no panels this run)")
-        return
-    fig, (axL, axR) = plt.subplots(1, 2, figsize=(12, 4))
-    # The joined curve is the lowest-numbered replicate present, named on the
-    # axis title. Under RP-8 replicate 0's panel can be skipped, and a
-    # hard-coded "replicate 0" label would then claim another replicate's curve.
-    base = min(panel_payloads, key=lambda p: p["replicate"])
-    axL.plot([0.0, 1.0], [0.0, 1.0], "k--", lw=1, label="identity")
-    for scope, colour in zip(rp.PANEL_CURVE_SCOPES,
-                             (EICU_PALETTE[0], EICU_PALETTE[1])):
-        labelled = False
-        for payload in panel_payloads:
-            xs, ys, _lo, _hi = rp.panel_reliability_series(payload, scope)
-            if not xs:
-                continue
-            # The legend entry goes to the first payload that actually plots
-            # this scope, not to base. Under RP-8 base is merely whichever
-            # replicate survived. If it answered nothing -- every answered bin
-            # empty, a shape the runner really produces when no rung certifies
-            # -- a base-only label would leave the scope as unlabelled scattered
-            # dots with no key. label=None is matplotlib's "omit from legend".
-            label = None if labelled else scope
-            labelled = True
-            if payload is base:
-                axL.plot(xs, ys, "o-", color=colour, label=label)
-            else:
-                axL.plot(xs, ys, ".", color=colour, alpha=0.4, ms=5,
-                         label=label)
-    axL.set_title(f"reliability curve (replicate {base['replicate']} joined; "
-                  f"others scattered)")
-    axL.set_xlabel("mean predicted P(death)")
-    axL.set_ylabel("observed positive rate")
-    axL.legend(fontsize=8)
-
-    labels, values, los, his = [], [], [], []
-    for payload in panel_payloads:
-        ref = (payload["brier"] or {}).get("reference")
-        if ref is None or ref.get("brier_difference") is None:
-            continue
-        labels.append(str(payload["replicate"]))
-        values.append(float(ref["brier_difference"]))
-        # Clamped via the shared helper. brier_difference is a paired
-        # ratio-of-sums over 24 sites, and its percentile interval need not
-        # straddle the full-sample point estimate. A raw subtraction goes
-        # negative there, and matplotlib raises rather than warns, which would
-        # abort this run before EICU-SUMMARY.md is written.
-        d_lo, d_hi = rp.panel_ci_halfwidths(
-            values[-1], (ref.get("ci") or {}).get("brier_difference"),
-            ref.get("ci_status"))
-        los.append(d_lo)
-        his.append(d_hi)
-    if values:
-        axR.errorbar(labels, values, yerr=[los, his], fmt="o",
-                     color=EICU_PALETTE[5], capsize=3)
-        axR.axhline(0.0, color="black", lw=1)
-    else:
-        axR.text(0.5, 0.5, "no reference-matched Brier", ha="center",
-                 va="center", color="dimgray", transform=axR.transAxes)
-    axR.set_title("paired Brier difference, APACHE-IVa minus head\n"
-                  "(denominator-matched, answered set)", fontsize=10)
-    axR.set_xlabel("replicate")
-    axR.set_ylabel("brier_difference")
-    fig.suptitle("POST-HOC (2026-08-01) selective reliability panel -- "
-                 "descriptive; certifies nothing", fontsize=10)
-    fig.tight_layout()
-    fig.savefig(os.path.join(out,
-                             f"{EICU_OUT_PREFIX}_reliability_panel.png"),
-                dpi=rp.FIG_DPI)
-    plt.close(fig)
-    _say(verbose, f"wrote {EICU_OUT_PREFIX}_reliability_panel.png")
 
 
-def _figures(out, pooled_rows, panel_payloads, verbose):
-    """Two figures: matplotlib Agg, house palette, no seaborn.
-
-    The second is the post-hoc panel figure (SPEC Experiments). The scatter
-    with one point per hospital went with the public-release rule."""
-    alphas = list(ALPHA_LADDER)
-    fig, ax = plt.subplots(1, 3, figsize=(16, 4))
-    cert_rate, mean_cov = [], []
-    for a in alphas:
-        rows = [r for r in pooled_rows if r["alpha"] == a]
-        certs = [r for r in rows if r["certified"]]
-        cert_rate.append(_rate(len(certs), len(rows)))
-        cov = [r["coverage"] for r in certs if r["coverage"] is not None]
-        mean_cov.append(round(float(np.mean(cov)), 4) if cov else None)
-    _num = lambda v: np.nan if v is None else v
-    ax[0].bar([str(a) for a in alphas], [_num(v) for v in cert_rate],
-              color=EICU_PALETTE[0], label="certify rate")
-    ax[0].plot([str(a) for a in alphas], [_num(v) for v in mean_cov], "o--",
-               color=EICU_PALETTE[1], label="mean coverage")
-    for i, v in enumerate(cert_rate):
-        if not v:
-            ax[0].text(i, 0.02, "no certificates", ha="center", va="bottom",
-                       rotation=90, fontsize=8, color="dimgray")
-    ax[0].set_title("eICU pooled arm: certification and coverage")
-    ax[0].set_xlabel("alpha"); ax[0].set_ylabel("rate"); ax[0].legend(fontsize=8)
-
-    for k, a in enumerate(alphas):
-        certs = [r for r in pooled_rows if r["alpha"] == a and r["certified"]]
-        xs = [r["replicate"] for r in certs]
-        ys = [_num(r["rm_fresh"]) for r in certs]
-        ax[1].plot(xs, ys, "o", color=EICU_PALETTE[k % len(EICU_PALETTE)],
-                   label=f"R_M alpha={a}")
-        ax[1].axhline(a, color="crimson", ls="--" if k == 0 else ":",
-                      label=f"alpha={a}")
-    ax[1].set_title("eICU held-out pool: influence-weighted answered risk")
-    ax[1].set_xlabel("replicate"); ax[1].set_ylabel("R_M")
-    ax[1].legend(fontsize=7)
-
-    for k, a in enumerate(alphas):
-        certs = [r for r in pooled_rows if r["alpha"] == a and r["certified"]]
-        ax[2].plot([r["replicate"] for r in certs],
-                   [_num(r["per_site_exceed_frac"]) for r in certs], "s-",
-                   color=EICU_PALETTE[k % len(EICU_PALETTE)],
-                   label=f"alpha={a}")
-    ax[2].set_title("eICU per-site dispersion (NOT bounded by the certificate)")
-    ax[2].set_xlabel("replicate")
-    ax[2].set_ylabel("fraction of answering sites over alpha")
-    ax[2].legend(fontsize=8)
-    fig.tight_layout()
-    fig.savefig(os.path.join(out, f"{EICU_OUT_PREFIX}_pooled.png"), dpi=110)
-    plt.close(fig)
-
-    _say(verbose, f"wrote {EICU_OUT_PREFIX}_pooled.png")
-    _reliability_figure(out, panel_payloads, verbose)
 
 
 def _los_under_24h_summary(los_rows):
@@ -1438,14 +1261,15 @@ def _pooled_summary(pooled_rows, *, arm, replicates, n_records, n_sites,
     """The EICU-POOLED payload: per-rung rollup plus the pre-declared verdicts.
 
     los_rows (appended 2026-09-04) adds the sub-24 h block after the frozen
-    keys; None keeps the payload exactly as it was."""
+    keys; None keeps the payload exactly as it was.
+    """
     out = {"arm": arm, "replicates": replicates, "n_records": n_records,
            "n_sites": n_sites,
            "estimand": (
                f"the M={M_INFLUENCE} influence-weighted answered-set risk "
                "averaged over the SITE POPULATION the calibration hospitals "
                "were drawn from -- NOT any individual hospital's answered "
-               "error rate (audit V1). per_site_exceed_frac measures what the "
+               "error rate. per_site_exceed_frac measures what the "
                "certificate deliberately does not bound."),
            "rm_fresh_means": (
                "R_M on the HELD-OUT 24-hospital target pool of this replicate "
@@ -1502,7 +1326,8 @@ def _per_site_summary(per_site_rows, *, arm):
     """The EICU-PERSITE payload.
 
     Carries the between-hospital dispersion the certificate deliberately does
-    not bound (audit V1), plus the pool-too-small count that settles P5."""
+    not bound, plus the pool-too-small count that settles P5.
+    """
     pools = {(x["replicate"], x["site"]) for x in per_site_rows}
     too_small = {(x["replicate"], x["site"]) for x in per_site_rows
                  if x["reason"] == "pool-too-small"}
@@ -1541,7 +1366,7 @@ def _per_site_summary(per_site_rows, *, arm):
                                            len(certs)),
             note=("per-hospital hard-violation is a DISPERSION diagnostic with "
                   "NO delta target: the certificate bounds the site-population "
-                  "average, not individual hospitals (audit V1)."),
+                  "average, not individual hospitals."),
             share_75plus_vs_answered_err_spearman=rho,
             n_pools_in_spearman=len(pairs),
             share_75plus_note=(
@@ -1624,7 +1449,8 @@ def _panel_ci_statuses(node, sink):
 
     A degenerate-resamples or truncated-resamples event is invisible in a
     headline scalar: the value is still there, only its interval is gone. So the
-    summary counts the whole vocabulary, not the point estimates alone."""
+    summary counts the whole vocabulary, not the point estimates alone.
+    """
     stack = [node]
     while stack:
         item = stack.pop()
@@ -1655,7 +1481,8 @@ def _reliability_summary(panel_payloads, *, arm, replicates, pooled_rows):
     the pooled row 4 dp and the emit pass gives the panel 6. A gap up to 5e-05
     is arithmetic, not a finding -- measured on the real extract at 1.5e-05,
     from 0.041885 against a pooled 0.0419. A gap materially above that is a lead
-    to chase, still never a crash mid-run."""
+    to chase, still never a crash mid-run.
+    """
     out = {
         "post_hoc": rp.POST_HOC_LABEL,
         "arm": arm,
@@ -1771,11 +1598,12 @@ def _reliability_summary(panel_payloads, *, arm, replicates, pooled_rows):
 
 
 def _subgroup_masks(x, feature_names):
-    """Marginal subgroup masks from the allowlisted columns (SPEC rev-2 3b).
+    """Marginal subgroup masks from the allowlisted columns.
 
     One-hot equality for the categorical dimensions. Age is banded only on rows
     whose age__missing sibling is 0, because imputed ages carry the S_train mean
-    and must not be banded."""
+    and must not be banded.
+    """
     idx = {n: i for i, n in enumerate(feature_names)}
     masks = {}
     age = x[:, idx["age"]]
@@ -1809,7 +1637,8 @@ def _subgroup_rows(head, target, feature_names, tau, replicate, arm):
     Computed at the deployed operative tau. A whole cell below the frozen floor
     emits null rates with status suppressed-below-floor; an answered or declined
     scope below the floor emits null for that scope's rates while the cell stays
-    ok. Null means suppressed-or-undefined, never 0.0 (panel NOTES[6])."""
+    ok. Null means suppressed-or-undefined, never 0.0 (panel NOTES[6]).
+    """
     floor = etl.EICU_MIN_OUTCOME_STRATUM
     rows = []
     if tau is not None:
@@ -1851,7 +1680,8 @@ def _subgroup_summary(rows, *, arm):
     """EICU-SUBGROUPS block: pooled over replicates, one entry per level.
 
     Suppression is counted arithmetically, mirroring EICU-RELIABILITY's
-    n_panels shortfall discipline."""
+    n_panels shortfall discipline.
+    """
     out = {"post_hoc": EICU_SUBGROUP_LABEL, "arm": arm,
            "floor": etl.EICU_MIN_OUTCOME_STRATUM,
            "dims": {}, "n_cells_suppressed_whole": sum(
@@ -1867,7 +1697,7 @@ def _subgroup_summary(rows, *, arm):
                     if r["answered_pos_rate"] is not None]
             levels[level] = dict(
                 # with a count of 1 to 10 among the re-splits the mean would
-                # give it away (SPEC "Public-release rule")
+                # give it away
                 n_mean=(None if any(0 < r["n"] < release_rule.MIN_COUNT
                                     for r in sub) else
                         round(float(np.mean([r["n"] for r in sub])), 1)),
@@ -1904,109 +1734,8 @@ def _spearman(a, b):
     return round(float((ra * rb).sum() / den), 6) if den > 0 else None
 
 
-def _faithfulness_rows(head, train, target, feature_names, tau, replicate, arm,
-                       k=EICU_FAITHFULNESS_TOP_K):
-    """Post-hoc per-replicate value-function contrast, pooled arm only.
-
-    Computed at the deployed operative tau. One row per selected feature carries
-    mean |phi| on the answered and declined sets, the answered-minus-declined
-    gap under both value functions, and the feature's driver rank under each.
-    Returns (rows, scalars); rows are empty when no rung certified or either
-    population is empty, because no ranking is fabricated (audit V22)."""
-    if tau is None:
-        return [], dict(status="no-certificate", replicate=replicate)
-    coef = np.asarray(head.coef, dtype=np.float64)
-    ans = head.score(target.x) >= float(tau)
-    if not ans.any() or ans.all():
-        return [], dict(status="empty-population", replicate=replicate)
-    # the sub-game is the emitted driver set: same rule and depth as
-    # _abstention_ranking (cohort_abstention_profile's gap_ranking[:k])
-    sel = np.asarray(cohort_abstention_profile(head, target.x, ans)
-                     ["gap_ranking"], dtype=int)[:int(k)]
-    z_train = ((np.asarray(train.x, dtype=np.float64) - head.mu)
-               / head.sd)[:, sel]
-    cov = z_train.T @ z_train / z_train.shape[0]
-    z = ((np.asarray(target.x, dtype=np.float64) - head.mu) / head.sd)[:, sel]
-    phi_int = z * coef[sel]
-    phi_cond = z @ gaussian_conditional_shapley_matrix(coef[sel], cov).T
-    out = {}
-    for name, phi in (("int", phi_int), ("cond", phi_cond)):
-        m_ans = np.abs(phi[ans]).mean(axis=0)
-        m_dec = np.abs(phi[~ans]).mean(axis=0)
-        gap = m_ans - m_dec
-        rank = np.empty(len(sel), dtype=int)
-        rank[np.argsort(-np.abs(gap), kind="mergesort")] = \
-            np.arange(1, len(sel) + 1)
-        out[name] = (m_ans, m_dec, gap, rank)
-    rows = []
-    for i, j in enumerate(sel.tolist()):
-        rows.append(dict(
-            post_hoc=EICU_FAITHFULNESS_LABEL, replicate=replicate, arm=arm,
-            feature=feature_names[j], coef=round(float(coef[j]), 6),
-            mean_abs_phi_answered_int=round(float(out["int"][0][i]), 6),
-            mean_abs_phi_declined_int=round(float(out["int"][1][i]), 6),
-            gap_int=round(float(out["int"][2][i]), 6),
-            rank_int=int(out["int"][3][i]),
-            mean_abs_phi_answered_cond=round(float(out["cond"][0][i]), 6),
-            mean_abs_phi_declined_cond=round(float(out["cond"][1][i]), 6),
-            gap_cond=round(float(out["cond"][2][i]), 6),
-            rank_cond=int(out["cond"][3][i])))
-    corr = np.corrcoef(z_train, rowvar=False)
-    off = np.abs(corr - np.diag(np.diag(corr)))
-    scalars = dict(
-        status="ok", replicate=replicate, k=int(len(sel)),
-        n_coalitions=int(1 << len(sel)), n_answered=int(ans.sum()),
-        n_declined=int((~ans).sum()),
-        top_driver_int=feature_names[
-            sel[int(np.argmax(np.abs(out["int"][2])))]],
-        top_driver_cond=feature_names[
-            sel[int(np.argmax(np.abs(out["cond"][2])))]],
-        spearman_abs_gap_int_vs_cond=_spearman(np.abs(out["int"][2]),
-                                               np.abs(out["cond"][2])),
-        max_abs_offdiag_corr_train=round(float(off.max()), 6),
-        max_abs_offdiag_corr_pair=[
-            feature_names[sel[int(i)]]
-            for i in np.unravel_index(int(np.argmax(off)), off.shape)],
-        corr_train=[[round(float(v), 4) for v in row] for row in corr],
-        max_abs_rel_gap_change=round(float(np.max(
-            np.abs(out["cond"][2] - out["int"][2])
-            / np.maximum(np.abs(out["int"][2]), 1e-12))), 6))
-    return rows, scalars
 
 
-def _faithfulness_summary(rows, scalars, abstention, *, arm):
-    """EICU-FAITHFULNESS block: per-replicate scalars and per-feature means.
-
-    Also cross-checks the recomputed interventional gaps against the
-    abstention_gap_ranking already in EICU_diagnostics.json. Same head, same tau,
-    same populations, so any difference beyond rounding is a wiring defect."""
-    out = {"post_hoc": EICU_FAITHFULNESS_LABEL, "arm": arm,
-           "k": EICU_FAITHFULNESS_TOP_K, "replicates": scalars,
-           "n_replicates_ok": sum(1 for sc in scalars
-                                  if sc.get("status") == "ok"),
-           "features": {}}
-    diffs = []
-    for r in rows:
-        key = f"replicate{r['replicate']}_alpha0.1"
-        for item in (abstention.get(key) or {}).get("ranking", []):
-            if item["feature"] == r["feature"] and item["gap"] is not None:
-                diffs.append(abs(item["gap"] - r["gap_int"]))
-    out["max_abs_diff_vs_abstention_ranking"] = (
-        round(max(diffs), 6) if diffs else None)
-    out["n_cross_checked"] = len(diffs)
-    for name in sorted({r["feature"] for r in rows}):
-        sub = [r for r in rows if r["feature"] == name]
-        out["features"][name] = dict(
-            n_replicates=len(sub),
-            coef_mean=round(float(np.mean([r["coef"] for r in sub])), 6),
-            gap_int_mean=round(float(np.mean([r["gap_int"] for r in sub])), 6),
-            gap_cond_mean=round(float(np.mean([r["gap_cond"] for r in sub])),
-                                6),
-            rank_int_median=float(np.median([r["rank_int"] for r in sub])),
-            rank_cond_median=float(np.median([r["rank_cond"] for r in sub])),
-            n_top1_int=sum(1 for r in sub if r["rank_int"] == 1),
-            n_top1_cond=sum(1 for r in sub if r["rank_cond"] == 1))
-    return out
 
 
 def _certification_blocks(payload):
@@ -2017,8 +1746,7 @@ def _certification_blocks(payload):
             "EICU-PERSITE": payload.get("per_site"),
             "EICU-COMPARATOR": payload.get("comparator"),
             "EICU-RELIABILITY": payload.get("reliability"),
-            "EICU-SUBGROUPS": payload.get("subgroups"),
-            "EICU-FAITHFULNESS": payload.get("faithfulness")}
+            "EICU-SUBGROUPS": payload.get("subgroups")}
 
 
 def _build_and_gate(data_dir, arm, replicates, warnings, verbose):
@@ -2026,7 +1754,7 @@ def _build_and_gate(data_dir, arm, replicates, warnings, verbose):
 
     Everything run_certification consumes per replicate descends from this ONE
     build_raw: re-reading a 200k-row extract 20 times is a build error, not a
-    style preference (threat T-16). A gate failure raises EicuError before any
+    style preference. A gate failure raises EicuError before any
     certificate exists; softer findings append to `warnings` in place.
     """
     x_raw, feature_names, meta = etl.build_raw(data_dir, arm=arm,
@@ -2073,8 +1801,7 @@ def _build_and_gate(data_dir, arm, replicates, warnings, verbose):
     # The DDL cannot settle that on a dataset whose sentinel convention the DDL
     # already gets wrong, so the screen decides it from the data under the
     # registered 0.75 review band. It bounds each flag's univariate AUC but
-    # cannot establish measurement timing, so a weaker leak is not excluded
-    # (audit 2026-10 EICU-8). Run on the raw matrix, the only place
+    # cannot establish measurement timing, so a weaker leak is not excluded. Run on the raw matrix, the only place
     # missingness is still visible.
     screen = etl.outcome_screen(x_raw, meta, names=feature_names)
     screen_block = {"base_prevalence": screen["base_prevalence"],
@@ -2111,14 +1838,15 @@ def _write_artifacts(out, *, data_dir, arm, replicates, quick, verbose,
                      screen_block, impute_fill, attrition_rows, pooled_rows,
                      per_site_rows, comparator_rows, composition_rows,
                      bbse_rows, abstention, leak_rows, panel_payloads,
-                     panel_curve_rows, subgroup_rows, faith_rows,
-                     faith_scalars, certificate, warnings, los_rows=None,
+                     panel_curve_rows, subgroup_rows, certificate,
+                     warnings, los_rows=None,
                      coef_ranks=None, private_out=None):
     """Tables, diagnostics, certificate, panel artifacts, figures, summary.
 
     The write half of run_certification, split out at the author's own comment
     seams. Every write goes through the gated writers; the return value is the
-    summary payload run_certification returns."""
+    summary payload run_certification returns.
+    """
     # ---- tables ----------------------------------------------------------
     _write_table(os.path.join(out, f"{EICU_OUT_PREFIX}_attrition.csv"),
                  release_rule.mask_table(attrition_rows),
@@ -2133,7 +1861,7 @@ def _write_artifacts(out, *, data_dir, arm, replicates, quick, verbose,
                   "head_auc_oos", "head_auc_ablated", "ablation_drop",
                   "leak_alarm", "decline_reason"], "EICU_pooled.csv")
     # One row per hospital stays on this computer; its grouped summary is what
-    # may be released (SPEC "Public-release rule").
+    # may be released.
     if private_out:
         os.makedirs(private_out, exist_ok=True)
         _write_table(os.path.join(private_out,
@@ -2147,6 +1875,9 @@ def _write_artifacts(out, *, data_dir, arm, replicates, quick, verbose,
                       # appended 2026-09-04; the columns before it are frozen
                       "share_75plus"],
                      "EICU_per_site.csv")
+        _write_table(os.path.join(private_out,
+                                  f"{EICU_OUT_PREFIX}_subgroups.csv"),
+                     subgroup_rows, SUBGROUP_FIELDS, "EICU_subgroups.csv")
     _write_json(os.path.join(out, f"{EICU_OUT_PREFIX}_hospital_summary.json"),
                 release_rule.hospital_summary(per_site_rows),
                 "EICU_hospital_summary.json", per_item_keys=("outcomes",))
@@ -2257,21 +1988,7 @@ def _write_artifacts(out, *, data_dir, arm, replicates, quick, verbose,
     # above (RP-9).
     _write_table(os.path.join(out, f"{EICU_OUT_PREFIX}_subgroups.csv"),
                  release_rule.mask_subgroups(subgroup_rows),
-                 ["post_hoc", "replicate", "arm", "dim", "level", "n",
-                  "n_answered", "coverage", "answered_err_rate",
-                  "answered_pos_rate", "declined_err_rate",
-                  "declined_pos_rate", "status"], "EICU_subgroups.csv")
-    _write_table(os.path.join(out, f"{EICU_OUT_PREFIX}_faithfulness.csv"),
-                 faith_rows,
-                 ["post_hoc", "replicate", "arm", "feature", "coef",
-                  "mean_abs_phi_answered_int", "mean_abs_phi_declined_int",
-                  "gap_int", "rank_int", "mean_abs_phi_answered_cond",
-                  "mean_abs_phi_declined_cond", "gap_cond", "rank_cond"],
-                 "EICU_faithfulness.csv")
-
-    if not quick:
-        _figures(out, pooled_rows, panel_payloads, verbose)
-
+                 SUBGROUP_FIELDS, "EICU_subgroups.csv")
     # ---- summary payload --------------------------------------------------
     payload = {
         "pooled": _pooled_summary(pooled_rows, arm=arm, replicates=replicates,
@@ -2284,9 +2001,7 @@ def _write_artifacts(out, *, data_dir, arm, replicates, quick, verbose,
         "reliability": _reliability_summary(panel_payloads, arm=arm,
                                             replicates=replicates,
                                             pooled_rows=pooled_rows),
-        "subgroups": _subgroup_summary(subgroup_rows, arm=arm),
-        "faithfulness": _faithfulness_summary(faith_rows, faith_scalars,
-                                              abstention, arm=arm)}
+        "subgroups": _subgroup_summary(subgroup_rows, arm=arm)}
     _write_summary(out, _certification_blocks(payload), mode=(
         "QUICK" if quick else "FULL"), replicates=replicates, arm=arm,
         data_sha=_data_sha(data_dir))
@@ -2307,7 +2022,7 @@ def run_certification(data_dir, out, *, arm="primary", replicates=1,
     """Full certification run over `replicates` independent by-site re-splits.
 
     Everything below runs per replicate on ONE build_raw: re-reading a 200k-row
-    extract 20 times is a build error, not a style preference (threat T-16).
+    extract 20 times is a build error, not a style preference.
 
       1. etl.site_split(site_raw, replicate=r) -- records never cross a split.
       2. etl.impute(x_raw, idx['train']) on S_train only. Pooled means would let
@@ -2371,8 +2086,7 @@ def run_certification(data_dir, out, *, arm="primary", replicates=1,
     #   - a leading post_hoc column on every EICU_reliability.csv row
     panel_payloads, panel_curve_rows = [], []
     subgroup_rows = []
-    faith_rows, faith_scalars = [], []
-    # Appended 2026-09-04 (fix pass): three diagnostics that read nothing new
+    # Appended 2026-09-04: three diagnostics that read nothing new
     # from the extract and consume no _rng draw -- the sub-24 h LOS counts,
     # the coefficient rank of the top abstention driver, and (per site) the
     # 75+ age share. Each is aggregate by construction and gated on write.
@@ -2391,7 +2105,7 @@ def run_certification(data_dir, out, *, arm="primary", replicates=1,
         # runner boundary. assert_site_disjoint below covers train/aux/cal and
         # run_certgate covers the target. This catches a wrong split before a
         # head is fit on it, and covers the target pair explicitly -- a
-        # triple-intersection assert is strictly weaker (SPEC A.8).
+        # triple-intersection assert is strictly weaker.
         for a, b in (("train", "aux"), ("train", "cal"), ("aux", "cal"),
                      ("train", "target"), ("aux", "target"), ("cal", "target")):
             shared = sorted(set(sets[a]) & set(sets[b]))
@@ -2440,8 +2154,8 @@ def run_certification(data_dir, out, *, arm="primary", replicates=1,
             ev = _eval_rung(head, rep_pooled, alpha, target.x, target.y)
             rm = disp = None
             if ev["certified"]:
-                rm = _rm_on_pool(head, target, ev["tau_raw"])
-                disp = _per_site_exceed_frac(head, target, ev["tau_raw"], alpha)
+                rm = rm_on_pool(head, target, ev["tau_raw"])
+                disp = per_site_exceed_frac(head, target, ev["tau_raw"], alpha)
             pooled_rows.append(dict(
                 replicate=r, arm=arm, alpha=alpha,
                 certified=ev["certified"], tau=ev["tau"],
@@ -2453,8 +2167,7 @@ def run_certification(data_dir, out, *, arm="primary", replicates=1,
                           else round(float(rm), 6)),
                 rm_exceed=(None if rm is None or not np.isfinite(rm)
                            else bool(rm > alpha)),
-                # Exact-value alarms for _failure_criteria; not CSV columns
-                # (audit 2026-10 GAP-unreviewed-tests-5).
+                # Exact-value alarms for _failure_criteria; not CSV columns.
                 rm_fd_alarm=(None if rm is None or not np.isfinite(rm)
                              else bool(rm < EICU_FD_RM_ALARM)),
                 leak_auc_alarm=leak["auc_alarm"],
@@ -2513,8 +2226,7 @@ def run_certification(data_dir, out, *, arm="primary", replicates=1,
         # EICU_diagnostics.json and the EICU-POOLED block -- and to stderr,
         # non-PanelError types are called out as wiring defects, and
         # EICU-RELIABILITY.n_panels < replicates records the shortfall
-        # arithmetically. run_E6 deliberately does not wrap: on synthetic data
-        # a panel exception is a wiring bug and must be loud.
+        # arithmetically.
         op_pooled = rep_pooled.get("operative")
         try:
             panel = rp.panel_from_head(
@@ -2562,15 +2274,6 @@ def run_certification(data_dir, out, *, arm="primary", replicates=1,
         subgroup_rows.extend(_subgroup_rows(
             head, target, feature_names,
             (float(op_pooled["tau"]) if op_pooled else None), r, arm))
-
-        # ---- post-hoc attribution value-function contrast ------------------
-        # Pooled arm, deployed operative tau, covariance from S_train only.
-        # Descriptive: no _rng draw, every number labeled.
-        fr, fs = _faithfulness_rows(
-            head, train, target, feature_names,
-            (float(op_pooled["tau"]) if op_pooled else None), r, arm)
-        faith_rows.extend(fr)
-        faith_scalars.append(fs)
 
         bb = _bbse_block(rep_pooled)
         bb["replicate"] = r
@@ -2640,8 +2343,7 @@ def run_certification(data_dir, out, *, arm="primary", replicates=1,
         comparator_rows=comparator_rows, composition_rows=composition_rows,
         bbse_rows=bbse_rows, abstention=abstention, leak_rows=leak_rows,
         panel_payloads=panel_payloads, panel_curve_rows=panel_curve_rows,
-        subgroup_rows=subgroup_rows, faith_rows=faith_rows,
-        faith_scalars=faith_scalars, certificate=certificate,
+        subgroup_rows=subgroup_rows, certificate=certificate,
         warnings=warnings, los_rows=los_rows, coef_ranks=coef_ranks,
         private_out=private_out)
 
@@ -2651,11 +2353,9 @@ def run_certification(data_dir, out, *, arm="primary", replicates=1,
 def _existing_summary_blocks(path):
     """Parse an existing EICU-SUMMARY.md into {section: rendered json block}.
 
-    The eICU path owns its own parser and its own file. run_synthetic's regex is
-    ^## (E\\d) -- a single digit -- so an ## EICU-... section placed in
-    summary.md would be unparseable there and silently clobbered on the next
-    partial rerun. The header pattern tolerates a "(preserved ...)" suffix, so a
-    preserved section survives a second partial run (audit V26)."""
+    The header pattern tolerates a "(preserved ...)" suffix, so a
+    preserved section survives a second partial run.
+    """
     if not os.path.exists(path):
         return {}
     with open(path, encoding="utf-8") as fh:
@@ -2667,9 +2367,9 @@ def _existing_summary_blocks(path):
 def _write_summary(out, blocks, *, mode, replicates, arm, data_sha):
     """Write EICU-SUMMARY.md: fresh sections stamped, others preserved.
 
-    Same discipline as run_synthetic._write_summary (audit V26). Every fresh
-    block carries its own _run stamp, and preserved sections are visibly marked,
-    so a FULL header can never sit above a QUICK-computed block."""
+    Every fresh block carries its own _run stamp, and preserved sections are visibly marked,
+    so a FULL header can never sit above a QUICK-computed block.
+    """
     path = os.path.join(out, f"{EICU_OUT_PREFIX}-SUMMARY.md")
     preserved = _existing_summary_blocks(path)
     stamp = dict(mode=mode,
@@ -2683,7 +2383,7 @@ def _write_summary(out, blocks, *, mode, replicates, arm, data_sha):
              f"- seed: {SEED}",
              f"- alpha ladder: {ALPHA_LADDER}, delta: {DELTA}",
              "- estimand: site-population average, NOT a per-hospital "
-             "guarantee (audit V1)",
+             "guarantee",
              "- the extract itself is NOT redistributable; every artifact here "
              "is aggregate-only (PhysioNet DUA 1.5.0)",
              ""]
@@ -2713,7 +2413,8 @@ def _data_sha(data_dir):
 
     sha256 over the sorted name:size listing of its gzip tables. Cheap on a 3 GB
     directory, and it tells v2.0 from a re-zip or the mock corpus. No
-    record-level byte enters the digest or the artifact."""
+    record-level byte enters the digest or the artifact.
+    """
     h = hashlib.sha256()
     try:
         names = sorted(os.listdir(data_dir))
@@ -2732,13 +2433,14 @@ def _data_sha(data_dir):
 
 
 def main(argv=None) -> dict:
-    """CLI entry point (SPEC "Real-data protocol").
+    """CLI entry point.
 
     The summary and the provenance block are written in a finally: block, so an
     aborted run never leaves fresh CSVs beside a silently stale summary. On an
     abort the fresh-block set is empty, every prior section is re-emitted marked
     "(preserved from an earlier run)", and the failure is visible rather than
-    papered over (audit V26)."""
+    papered over.
+    """
     ap = argparse.ArgumentParser(
         description="CertGate eICU-CRD v2.0 certification run")
     ap.add_argument("--data", required=True,

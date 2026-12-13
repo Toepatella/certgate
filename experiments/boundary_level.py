@@ -1,41 +1,24 @@
 """Error rate of the betting test when the true mean sits exactly at the budget.
 
-POST-HOC; certifies nothing. The validity grid's true error lies far below the
-10% budget, so its 0 of 200 exceedances say little about error control. Here
-every calibration summary Z_c has mean exactly alpha. The null hypothesis
-E[Z] >= alpha is then true, every certificate is wrong, and the share of
-repetitions that certify estimates the test's level, which must not exceed
-DELTA.
+    python -m experiments.boundary_level --out DIR            (about 8 minutes)
 
-Single test: both budgets; 50 (the minimum-hospitals gate), 74 (eICU), 83 (the
-simulation grid) and 160 calibration hospitals; two families of laws:
+The validity simulation's true error lies far below the 10% budget, so its 0 of
+200 exceedances say little about error control. Here every per-hospital summary
+has mean exactly at the budget, so every certificate is wrong, and the share of
+repetitions that certify must stay at or below 5%.
 
-  summary laws   Z drawn directly: Bernoulli(alpha); 1 with probability eps,
-                 else the constant that makes the mean alpha (eps 0.01, 0.03
-                 and the extremal value of the information-floor argument);
-                 alpha or Bernoulli(alpha), even odds; alpha +/- 0.02; two
-                 Beta laws.
-  hospital laws  sizes from the simulation generator, every case answered, and
-                 a hospital error rate e_c with mean alpha drawn independently
-                 of size: Beta with standard deviation alpha/2; 0 or 2 alpha,
-                 even odds; 1 with probability alpha, else 0. Z_c follows from
-                 the binomial error count and the influence cap, so its mean is
-                 alpha exactly.
+Single test: both budgets; 50, 74 (eICU), 83 (simulation) and 160 calibration
+hospitals; eight laws drawn for the summary directly, and three for hospitals
+of simulated size whose error rates average the budget.
 
-Whole walk: 23 thresholds at 83 hospitals, Bernoulli(alpha) summaries, drawn
-afresh per threshold or shared by all. A control orders the walk by the
-calibration summaries themselves, which the method forbids; it must break the
-level, or this check could not detect a broken test.
+Whole walk: 23 thresholds at 83 hospitals, drawn afresh per threshold or shared
+by all. A control orders the walk by the calibration hospitals, which the
+method forbids. It must break the 5% level, or this check could not detect a
+broken test.
 
-The grid runs a row-wise copy of certify.wsr_reject for speed. The first 2,000
-rows of every cell also go through wsr_reject itself, and one disagreement
-stops the run. The walk calls the package functions directly.
-
-Run: python -m experiments.boundary_level --out DIR     (about 8 minutes)
-Writes BOUNDARY_level.csv and BOUNDARY_level.json; never overwrites either.
-The released copy is experiments/boundary-level/.
-
-Refs: SPEC "Experiments", boundary level.
+The single tests run a row-wise copy of certify.wsr_reject for speed; the first
+2,000 rows of each setting also go through the original, and one disagreement
+stops the run. Writes boundary_level.csv, one row per setting.
 """
 
 import argparse
@@ -49,13 +32,8 @@ from certgate.constants import (ALPHA_LADDER, DELTA, M_INFLUENCE, TAU_GRID,
                                 WSR_LAMBDA_CAP, WSR_MU0, WSR_S2_0,
                                 WSR_VAR_FLOOR)
 from certgate.data import SimConfig
-from experiments.derive_fixpass_numbers import assert_not_frozen, run_block
-from experiments.run_eicu import _write_json
-from experiments.run_synthetic import _rate_ci95, _write_csv
+from experiments.common import exact_interval, output_dir, write_csv
 
-POST_HOC = ("POST-HOC (2026-12-12): level of the betting test at the boundary "
-            "of its null hypothesis; certifies nothing, and no certified "
-            "quantity descends from it.")
 MASTER_SEED = 20261206
 REPS, BATCH, CHECKED = 400_000, 25_000, 2_000
 WALK_REPS, WALK_N = 20_000, 83
@@ -213,7 +191,7 @@ def run(reps=REPS, walk_reps=WALK_REPS):
             total, k = reps, level_cell(arg, alpha, n, stream, reps)
         else:
             total, k = walk_reps, walk_cell(alpha, arg, stream, walk_reps)
-        lo, hi = _rate_ci95(k, total)
+        lo, hi = (round(v, 4) for v in exact_interval(k, total))
         rows.append(dict(part=part, alpha=alpha, n=n, law=name, reps=total,
                          certified=k, rate=round(k / total, 6), ci95_lo=lo,
                          ci95_hi=hi))
@@ -222,41 +200,12 @@ def run(reps=REPS, walk_reps=WALK_REPS):
     return rows
 
 
-def headline(rows):
-    def top(sel):
-        r = max(sel, key=lambda x: x["rate"])
-        return {f: r[f] for f in FIELDS}
-    single = [r for r in rows if r["part"] == "single test"]
-    walk = [r for r in rows if r["part"] == "walk"]
-    control = [r for r in rows if r["part"] == "walk control"]
-    return dict(
-        delta=DELTA, n_single_test_cells=len(single),
-        highest_single_test=top(single),
-        highest_hospital_law=top([r for r in single
-                                  if r["law"].startswith("hospitals")]),
-        highest_walk=top(walk),
-        lowest_control_rate=min(r["rate"] for r in control),
-        cells_with_interval_above_delta=sum(r["ci95_lo"] > DELTA
-                                            for r in single + walk))
-
-
 def main(argv=None, reps=REPS, walk_reps=WALK_REPS):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--out", required=True, help="directory to write into")
-    out = ap.parse_args(argv).out
-    paths = [os.path.join(out, "BOUNDARY_level." + x) for x in ("csv", "json")]
-    for p in paths:
-        assert_not_frozen(p)
-        if os.path.exists(p):
-            raise SystemExit(f"{p} exists and is never overwritten "
-                             "(reason=output-exists)")
-    rows = run(reps, walk_reps)
-    doc = dict(post_hoc=POST_HOC, seed=MASTER_SEED, headline=headline(rows),
-               _run=run_block([]))
-    os.makedirs(out, exist_ok=True)
-    _write_csv(paths[0], rows, FIELDS)
-    _write_json(paths[1], doc, "boundary_level")
-    return doc
+    ap.add_argument("--out", required=True)
+    out = output_dir(ap.parse_args(argv).out)
+    write_csv(os.path.join(out, "boundary_level.csv"), run(reps, walk_reps),
+              FIELDS)
 
 
 if __name__ == "__main__":

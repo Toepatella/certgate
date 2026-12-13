@@ -9,8 +9,7 @@ criteria F-A-F-E. Every number it produces from the real extract carries
 POST_HOC_LABEL.
 
 The code is a byte-exact port of the verified selective-reliability-panel/srp
-reference (581 tests green), with one deliberate divergence (2026-10-29, audit
-RP-4, reliability-11): calibration_pair's resample closure counts 'separable'
+reference (581 tests green), with one deliberate divergence: calibration_pair's resample closure counts 'separable'
 and 'single-class' refits toward 'truncated-resamples' instead of letting the
 driver top them up. The srp sandbox itself is not edited. Wherever no
 calibration resample refit returns either status -- every released panel
@@ -47,9 +46,6 @@ Note: the comments and docstrings in this file were rewritten for readability
 on 2026-08-24 and no longer match the sandbox text verbatim. The CODE is still
 the byte-exact port, apart from the calibration_pair divergence above. A
 re-pipe-back from the sandbox would overwrite the prose.
-
-Refs: SPEC "reliability.py"; EICU-PROTOCOL.md (P1-P7, F-A-F-E, amendment A6);
-audit F16.
 """
 
 import hashlib
@@ -85,8 +81,6 @@ DEFAULT_BIN_EDGES = (0.0, 0.02, 0.05, 0.10, 0.20, 0.35, 0.55, 1.01)
                                 # would drop every p == 1.0 record. bin_bounds
                                 # clamps the emitted hi back to 1.0, so the last
                                 # bin still reads [0.55, 1.0].
-                                # test_dashboard_bin_edges_match pins that the
-                                # explain dashboard bins identically
 DECISION_THRESHOLD = 0.5        # yhat = (p >= this), the same rule that
                                 # Head.predict uses. That is what makes
                                 # skill.<scope>.model_error_rate certgate's
@@ -157,20 +151,12 @@ POST_HOC_LABEL = (
     "carry NO pre-registration claim. Every figure and number derived from "
     "this panel must carry this label.")
 
-# The synthetic side has no data-seen problem, only an added-after-publication
-# one, so E6 gets a shorter sibling.
-E6_POST_HOC_NOTE = (
-    "[MEASURE] POST-HOC (2026-08-01): added after the E1-E7 grid was "
-    "published. Descriptive only -- it alters no certified quantity and no "
-    "number in E1-E7 moves because of it (the panel self-seeds from a digest "
-    "of its own inputs and consumes no _rng(6) draw).")
-
 # The mandatory disclosures, emitted verbatim as `notes`. Each names a way the
 # panel can be misread. Dropping one is a contract change, not an editorial
 # decision. Note 2 is the estimand-honesty clause: every interval here is
 # marginal and there is no simultaneity claim.
 #
-# Erratum 2026-10-29 (audit reliability-2). notes[2] calls the ECE "positively
+# Erratum 2026-10-29. notes[2] calls the ECE "positively
 # biased". That is its absolute-value term only. Under the site-superpopulation
 # estimand the record total in the ECE's denominator varies with the sites
 # drawn, which adds an O(1/K) term of either sign; it can make the net bias
@@ -178,7 +164,7 @@ E6_POST_HOC_NOTE = (
 # (expected_calibration_error docstring). The string stays as emitted: it is in
 # every released panel and hashed into PANEL_DICT_SHA256.
 #
-# Erratum 2026-10-29 (audit reliability-10). notes[0] and WEIGHTING call every
+# Erratum 2026-10-29. notes[0] and WEIGHTING call every
 # reported quantity a ratio of sums. Rates, fractions, Brier scores (and their
 # paired difference) and reliability points are ratios of site-summed totals;
 # the ECE, the constant-predictor error rate, the skill margin and its
@@ -555,8 +541,6 @@ def input_digest(inputs: PanelInputs) -> str:
 
     The digest seeds every stream, so the prefix b"srp/1" is load-bearing --
     see the module docstring.
-
-    Refs: audit V3.
     """
     hasher = hashlib.sha256()
     hasher.update(b"srp/1")
@@ -715,8 +699,6 @@ def gather_sites(order, starts, idx) -> np.ndarray:
 # or two names inside one block, carry no simultaneous-coverage claim and must
 # never be differenced. A difference that matters is its own statistic inside a
 # shared resample.
-#
-# Ref: audits F40, B-8, V21 (top-up or decline).
 
 
 def null_ci(status: str, n_sites_carrying: int = 0) -> dict:
@@ -804,8 +786,7 @@ def site_bootstrap_ci(statistic, names: tuple, n_sites: int, n_sites_carrying: i
         # the statistic's validity predicate, and fewer draws would quantile
         # that same law less precisely. At the default budget of 2 * n_boot a
         # shortfall means more than half the attempts were invalid, and the
-        # panel declines to describe a law conditioned that heavily
-        # (audit 2026-10 CORE-10, reliability-7).
+        # panel declines to describe a law conditioned that heavily.
         return {
             "ci": None,
             "ci_status": "degenerate-resamples",
@@ -995,8 +976,7 @@ def expected_calibration_error(p, y, site_id, n_sites, *, digest, scope,
     upward. A percentile interval does not correct bias, so the emitted
     interval covers the biased plug-in estimand, not true calibration error.
     That disclosure is `notes[2]` and must travel with the number; its frozen
-    wording, "positively biased", names the first term only (audit 2026-10
-    reliability-2).
+    wording, "positively biased", names the first term only.
 
     Validity predicate for a resample: it carries at least one record.
     """
@@ -1085,7 +1065,7 @@ def clipped_logit(p, eps=LOGIT_EPS) -> np.ndarray:
     all. At eps = 1e-6 the transform saturates at +/-log((1 - eps) / eps),
     about +/-13.8155096, inside the bound |logit| <= 13.815510557964274 =
     log(1 / eps), so a handful of saturated records cannot drag the fit to
-    infinity (audit 2026-10 reliability-12).
+    infinity.
     """
     pc = np.clip(np.ascontiguousarray(p, dtype=np.float64), eps, 1.0 - eps)
     return np.log(pc / (1.0 - pc))
@@ -1095,7 +1075,7 @@ def _sigmoid(t):
     """Overflow-free logistic; exp() only ever sees non-positive input.
 
     The naive 1/(1+exp(-t)) overflows exp, with a RuntimeWarning, for
-    t < -log(DBL_MAX) ~ -709.78 (audit 2026-10 NUM-13).
+    t < -log(DBL_MAX) ~ -709.78.
     """
     out = np.empty_like(t)
     pos = t >= 0.0
@@ -1119,8 +1099,7 @@ def _is_separated(z, yf) -> bool:
     asserts that a finite MLE exists. Across a wide gap the working weights
     sink to the floor before |beta| gets there, the full step stays small but
     above tol, and the fit crawls to the iteration cap: 'not-converged'. This
-    pre-loop test is the only source of the 'separable' status (audit 2026-10
-    reliability-6).
+    pre-loop test is the only source of the 'separable' status.
     """
     pos = yf > 0.0
     z_pos = z[pos]
@@ -1283,9 +1262,6 @@ def calibration_pair(p, y, site_id, n_sites, *, digest, scope, n_boot=N_BOOT,
     Both coefficients come from the same valid draws, so the pair is at least
     mutually consistent. Each is still a marginal percentile interval, and the
     two endpoints must not be differenced or read as a joint region.
-
-    Refs: audit RP-4; audit 2026-10 reliability-11 (separable and single-class
-    refits, the one code divergence from srp).
     """
     p = np.ascontiguousarray(p, dtype=np.float64)
     yb = np.ascontiguousarray(y)
@@ -1394,7 +1370,7 @@ def brier_block(p, y, site_id, n_sites, p_ref, *, digest, n_boot=N_BOOT,
     3-tuple from one stream. It is never a subtraction of two marginal interval
     endpoints, [lo_reference - hi_matched, hi_reference - lo_matched]: that
     ignores the dependence between the two scores, is typically far wider, and
-    has no coverage claim (audit 2026-10 reliability-3).
+    has no coverage claim.
 
     p, y, site_id and p_ref arrive already restricted to the answered subset;
     n_sites is the full site count. Validity predicate for both streams: the
@@ -1523,7 +1499,7 @@ def brier_block(p, y, site_id, n_sites, p_ref, *, digest, n_boot=N_BOOT,
 # answers, or evidence that the gate simply removed the hard records?
 #
 # At single-digit prevalence an alpha near the prevalence is close to what a
-# constant always-negative rule achieves (METHODS "Loss"), so meeting the budget
+# constant always-negative rule achieves, so meeting the budget
 # is not by itself evidence the gate is doing anything.
 
 
@@ -1652,7 +1628,7 @@ def skill_contrast(p, y, answered, site_id, n_sites, *, digest,
     Each is a single statistic per draw, never a subtraction of two
     independently bootstrapped endpoints.
 
-    Reading them (audit 2026-10 reliability-4, NUM-9). Error and positive rates
+    Reading them. Error and positive rates
     are record-share mixtures of the two subsets, so with w_a = n_answered / n
     and w_d = n_declined / n:
 
@@ -2184,9 +2160,7 @@ def panel_ci_halfwidths(point, ci, ci_status="ok") -> tuple:
 def panel_reliability_series(panel: dict, scope: str) -> tuple:
     """The plottable (xs, ys, lo, hi) series for one scope's curve.
 
-    One definition of the drawing contract, shared by every figure built from a
-    panel (run_synthetic._e6_reliability_figure, run_eicu._reliability_figure),
-    so a fix to one can no longer leave the other behind:
+    One definition of the drawing contract:
 
       * an empty bin is absent from the series, never plotted as a zero -- a
         bin the scope never reached and a bin whose observed rate is 0 are

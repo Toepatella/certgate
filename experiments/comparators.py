@@ -18,8 +18,6 @@ and naming that difference is the point of the comparison:
 
 Every bound returns inf where it is undefined (fewer than two atoms), which
 can never certify.
-
-Refs: SPEC "Experiments" companion; RP-2 (resamples sites, not records).
 """
 import numpy as np
 from scipy import stats
@@ -41,8 +39,6 @@ def mpeb_ucb(z, delta):
     tests/test_certify.py, which imports this function so the two cannot
     drift apart. The log(2/delta) constant is the paper's own: delta/2 goes
     to the variance concentration, so this is the conservative one-sided form.
-
-    Refs: audit Hole-1.
     """
     z = np.asarray(z, dtype=float)
     n = len(z)

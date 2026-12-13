@@ -1,7 +1,5 @@
-"""CertGate: finite-sample certified selective prediction for multi-site data.
+"""CertGate: a certificate for the error of an answer-or-defer model, with the
+hospital ("site" in the code) as the unit of independence.
 
-Import from the submodules directly: certgate.pipeline.run_certgate is the
-entry point and certgate.validate.from_raw the data loader. The statistical
-contract lives in SPEC.md, and every constant is pinned by
-tests/test_constants.py.
+certgate.validate.from_raw loads data; certgate.pipeline.run_certgate certifies.
 """
