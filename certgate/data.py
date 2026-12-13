@@ -1,33 +1,13 @@
-"""Synthetic multi-site generator and the site splits.
+"""Simulated hospitals, and the split into training, auxiliary and calibration.
 
-Ports the exact-shift semantics of ../xAI-projtect-v1/testbed/generator.py,
-minus the covariate-delta, missingness/availability, and oracle latent/site
-machinery. A Cohort here holds only x, y, site_id, site_labels.
+Hospital sizes are lognormal, clipped to [size_lo, size_hi]. Each hospital has
+its own outcome prevalence: a normal effect with scale s_u on the log-odds.
+Given the outcome, predictors are normal with the same distribution at every
+hospital.
 
-The generative model is chosen so each shift is EXACT rather than approximate:
-
-  Site c:   size n_c = floor(clip(exp(N(size_mu, size_sigma^2)),
-                                  size_lo, size_hi))
-            random effect u_c ~ N(0, s_u^2) on the log-odds base rate
-            pi_c = sigmoid(logit(base) + u_c)
-  Record:   class-conditional Gaussians x | y ~ N(mu_y, I_d), with symmetric
-            means mu_1 = +sep/2 * v and mu_0 = -sep/2 * v for unit v. That
-            makes the posterior log-odds Bayes-exact:
-            logit P(y=1 | x, c) = logit(pi_c) + sep * (v . x).
-
-Two shift paths:
-
-  label shift    The class-conditional path with a shifted site-level base
-                 rate. P(x|y) stays invariant, which is the BBSE assumption
-                 holding exactly.
-  concept shift  Marginal-then-posterior: draw the site mixture, then tilt the
-                 posterior logit by concept_intercept. Neither exchangeability
-                 nor label shift survives this.
-
-Asking for both at once is the unidentifiable regime, and raises ValueError by
-design.
-
-Refs: SPEC "data.py"; METHODS 7.
+Two shifts can be simulated. Label shift changes the base prevalence only.
+Concept shift changes the outcome's log-odds given the predictors. Both at once
+is refused.
 """
 from __future__ import annotations
 
@@ -47,7 +27,7 @@ def _logit(p):
 
 @dataclass
 class SimConfig:
-    """Frozen generator parameters. The defaults match METHODS 1."""
+    """Generator settings; the defaults are the ones in supplement E."""
 
     d: int = 8
     sep: float = 2.2
@@ -59,17 +39,17 @@ class SimConfig:
     size_hi: int = 5000
 
     def direction(self) -> np.ndarray:
-        """Unit signal direction v: normalized ones on the first d//2 dims."""
+        """Unit vector over the informative half of the predictors."""
         v = np.zeros(self.d)
         v[: max(1, self.d // 2)] = 1.0
         return v / np.linalg.norm(v)
 
     def mu(self, y) -> np.ndarray:
-        """Class-conditional mean mu_y = (+/- sep/2) * v."""
+        """Mean of the predictors given outcome y."""
         return (0.5 if y else -0.5) * self.sep * self.direction()
 
     def posterior_logit(self, x, pi_site) -> np.ndarray:
-        """Bayes-exact source posterior logit P(y=1 | x, site)."""
+        """True log-odds of the outcome given predictors and hospital."""
         w = self.sep * self.direction()
         return _logit(pi_site) + x @ w
 
@@ -78,20 +58,10 @@ def draw_cohort(cfg: SimConfig, n_sites: int, rng, *, label_base_rate=None,
                 concept_intercept: float = 0.0,
                 site_label_prefix: str = "s",
                 require_both_classes: bool = True) -> Cohort:
-    """Draw a multi-site Cohort.
+    """Draw n_sites hospitals.
 
-    With no concept tilt this takes the class-conditional exact path, which is
-    pure label shift when label_base_rate is set. With a concept tilt it takes
-    the marginal-then-posterior path, following the semantics of
-    ../xAI-projtect-v1/testbed/generator.py lines 130-159.
-
-    Asking for a label_base_rate and a concept tilt together raises ValueError:
-    that is the unidentifiable regime.
-
-    Site labels are f"{prefix}-{i:04d}", so distinct prefixes are guaranteed
-    disjoint.
-
-    Refs: SPEC "data.py".
+    label_base_rate sets a label shift, concept_intercept a concept shift. Give
+    each cohort its own site_label_prefix, so that no two share a hospital.
     """
     concept = concept_intercept != 0.0
     if label_base_rate is not None and concept:
@@ -111,11 +81,9 @@ def draw_cohort(cfg: SimConfig, n_sites: int, rng, *, label_base_rate=None,
     pi_site_rec = _sigmoid(_logit(base) + u_rec)
 
     if not concept:
-        # class-conditional path: exact for source AND pure label shift.
         y = rng.random(n) < pi_site_rec
         x = rng.normal(0.0, 1.0, (n, cfg.d)) + np.where(y[:, None], cfg.mu(1), cfg.mu(0))
     else:
-        # marginal-then-posterior path: site mixture then posterior tilt.
         mix = rng.random(n) < pi_site_rec
         x = rng.normal(0.0, 1.0, (n, cfg.d)) + np.where(mix[:, None], cfg.mu(1), cfg.mu(0))
         lg = cfg.posterior_logit(x, pi_site_rec) + concept_intercept
@@ -128,8 +96,8 @@ def draw_cohort(cfg: SimConfig, n_sites: int, rng, *, label_base_rate=None,
 
 
 def subset_sites(cohort: Cohort, keep_dense_ids) -> Cohort:
-    """Keep only the named sites, renumbering densely and carrying labels over."""
-    keep = np.unique(np.asarray(keep_dense_ids, dtype=np.int64))    # sorted, unique
+    """Keep only the listed hospitals."""
+    keep = np.unique(np.asarray(keep_dense_ids, dtype=np.int64))
     if keep.size and (keep.min() < 0 or keep.max() >= cohort.n_sites):
         raise CohortError("subset_sites: keep id out of range 0..n_sites-1")
     keep_mask = np.zeros(cohort.n_sites, dtype=bool)
@@ -143,12 +111,8 @@ def subset_sites(cohort: Cohort, keep_dense_ids) -> Cohort:
 
 
 def split_sites(cohort: Cohort, rng) -> tuple[Cohort, Cohort, Cohort]:
-    """Partition sites into (train, aux, cal) by SPLIT_FRACTIONS, site-disjoint.
-
-    A random permutation of sites is cut 40/20/40, and the calibration cohort
-    takes the remainder, so every site is assigned exactly once.
-
-    Refs: METHODS 2.
+    """Split hospitals, never records, 40/20/40 into training, auxiliary and
+    calibration.
     """
     n_sites = cohort.n_sites
     perm = rng.permutation(n_sites)

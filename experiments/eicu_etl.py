@@ -34,9 +34,6 @@ site off the feature vector destroys the between-site generalisation the
 certificate rests on, and the estimand is a site population average.
 
 Stdlib + numpy only.
-
-Refs: SPEC "Real-data protocol (eICU-CRD v2.0)"; EICU-PROTOCOL.md; threats T-1,
-T-2, T-3 and T-4 (one per bullet, in order); audit V1 (the estimand).
 """
 from __future__ import annotations
 
@@ -83,8 +80,6 @@ class EicuError(ValueError):
     record-level-output is raised by run_eicu.assert_aggregate_only, which
     imports this type. It is listed here because the vocabulary is closed and
     shared across both modules.
-
-    Refs: SPEC "Real-data protocol"; audits F05, F35.
     """
 
 
@@ -101,10 +96,7 @@ def _err(func: str, what: str, got=_UNSET, *, reason: str) -> EicuError:
 # ============================================================ constants =====
 # Protocol constants live here, at the top of the experiment module.
 # certgate/constants.py is never touched -- no eICU constant enters the core
-# package. Every name below is pinned literally by tests/test_constants.py,
-# extending the run_synthetic.py precedent; a red constants test is a design
-# change, not a nuisance.
-# Ref: EICU-PROTOCOL B.0; audit F13.
+# package. Every name below is pinned literally by tests/test_constants.py.
 
 EICU_TABLES = ("patient", "hospital", "apacheApsVar", "apachePredVar",
                "apachePatientResult")
@@ -139,7 +131,6 @@ EICU_POOLED_TARGET_LABEL = "eicu-target-pool"
 # partly an outcome proxy: a leak channel with no column name, invisible to a
 # name denylist, to the -1 gate, to the drift gate, and to the old
 # alpha/coverage-conditioned F-D.
-# Ref: audit E-9 (2026-07-31); threat T-3.
 EICU_MAX_OUTCOME_PREVALENCE_RATIO = 2.0   # absent:present prevalence ratio; over
                                           # this the presence flags are an outcome
                                           # proxy and build_raw aborts
@@ -160,7 +151,7 @@ _NULL_TOKEN_CARDINALITY_CAP = 8           # bounded retention of offending token
 # so the estimand the certificate names is not moved. unitdischargeoffset is a
 # DENYLISTED feature: build_raw reads it into a diagnostic-only side array,
 # preflight into per-stratum counts, and neither ever becomes a column,
-# reaches an artifact, or is keyed by stay id. Added 2026-09-04 (fix pass).
+# reaches an artifact, or is keyed by stay id. Added 2026-09-04.
 EICU_LOS_WINDOW_HOURS = 24.0
 
 EICU_ATTRITION_STEPS = ("raw-unit-stays", "site-parseable", "outcome-known",
@@ -222,7 +213,6 @@ EICU_APV_NUMERIC = ("graftcount", "thrombolytics", "aids", "hepaticfailure",
 # the modal value of a ventilation-linked column, and ventilation status is
 # site-correlated -- discarding it would manufacture the very
 # informative-missingness channel this protocol undertakes to guard.
-# Ref: EICU-PROTOCOL A.5.6; threat T-10; audit E-18 (2026-07-31).
 EICU_WINDOW_HEIGHT_CM = (100.0, 250.0)        # inclusive; 0/'' encode missing
 EICU_WINDOW_WEIGHT_KG = (20.0, 300.0)         # inclusive
 EICU_WINDOW_PRE_ICU_HRS = (0.0, 720.0)        # inclusive
@@ -245,7 +235,6 @@ EICU_ORDINAL_RANGES = {"intubated": (0, 1), "vent": (0, 1), "dialysis": (0, 1),
 # ---- leak denylist: deny by default, 36 entries ----------------------------
 # Entries are (qualified source column, reason). assert_no_leak_columns
 # enforces the list, at import as well -- a check, not a comment.
-# Ref: EICU-PROTOCOL A.7; threat T-1.
 EICU_LEAK_DENYLIST = (
     ("apachepredvar.diedinhospital", "the outcome itself, as an integer"),
     ("apachepatientresult.actualhospitalmortality", "the outcome as a string"),
@@ -298,7 +287,6 @@ EICU_LEAK_COLUMNS = tuple(sorted({c.split(".")[-1]
 # The MIT-LCP \copy load is positional against the DDL, which puts the
 # surrogate id first -- contradicting the eicu.mit.edu doc pages. Addressing by
 # name is the only safe read.
-# Ref: threat T-6.
 EICU_REQUIRED_COLUMNS = {
     "patient": ("patientunitstayid", "patienthealthsystemstayid", "gender",
                 "age", "ethnicity", "hospitalid", "admissionheight",
@@ -348,7 +336,7 @@ FEATURE_INDEX = {name: i for i, name in enumerate(FEATURE_NAMES)}
 
 
 def assert_no_leak_columns(names) -> None:
-    """Refuse any denylisted source column in names (A.7; threat T-1).
+    """Refuse any denylisted source column in names.
 
     Raises EicuError (reason=leak-column-in-features) if an EICU_LEAK_DENYLIST
     column appears bare, under the aps_ or apv_ prefix, with or without the
@@ -422,7 +410,7 @@ _OTHER_CARDINALITY_CAP = 200      # unlisted-value counters are bounded
 # ============================================================== readers =====
 
 def _resolve_table_path(data_dir, table) -> str:
-    """Case-insensitive resolution of <table>.csv.gz (threat T-6).
+    """Case-insensitive resolution of <table>.csv.gz.
 
     The released zip is CamelCase; a re-zip may not be. Raises EicuError
     (reason=missing-table) if no case-variant exists.
@@ -461,7 +449,6 @@ def _lower_header(raw_header, table, path):
 # UnicodeDecodeError's "position N" is a decode-buffer offset, not a byte or
 # row offset in the file. Neither it nor EOFError names the table, so on a
 # five-table extract the operator cannot tell which file failed.
-# Ref: audit E-14 (2026-07-31).
 _READ_ERRORS = (UnicodeDecodeError, EOFError, gzip.BadGzipFile, zlib.error,
                 OSError)
 
@@ -495,7 +482,7 @@ def _read_header(path, table):
 
 
 def require_columns(header_lower, table, needed) -> None:
-    """Refuse a table that lacks a required column (SPEC "Real-data protocol").
+    """Refuse a table that lacks a required column.
 
     Raises EicuError (reason=missing-column) naming the table, the missing
     names, and the header as read.
@@ -599,8 +586,7 @@ def parse_age(token):
       - anything else -> float(int(t)); int() runs first so a non-integral
         residue raises instead of silently rounding
 
-    A naive int(row['age']) raises on the HIPAA ceiling token -- the same trap
-    experiments/synth_fixture.py already models as attr_band.
+    A naive int(row['age']) raises on the HIPAA ceiling token.
 
     '> 89' is kept rather than dropped because ~3.5% of stays carry it, it is a
     mortality-enriched stratum, and its share varies by hospital. Dropping it
@@ -625,7 +611,6 @@ def _note_null_token(tokens, key, t):
     A count alone cannot tell the operator that the extract's null token is
     '\\N' rather than ''. The token itself can, and that is the difference
     between a one-line fix and a silently information-free matrix.
-    Ref: audit E-15 (2026-07-31).
     """
     if tokens is None:
         return
@@ -649,7 +634,6 @@ def _parse_apache_cell(col, raw, key, sent, unit, win, tokens=None):
     The two frozen unit normalisations run before the window test and are
     counted in meta['unit_conversions']. The fio2 and temperature window pairs
     do not overlap, so the convention mapping is unambiguous.
-    Ref: threats T-2, T-10.
     """
     s = sent[key]
     t = (raw or "").strip()
@@ -677,7 +661,7 @@ def _parse_apache_cell(col, raw, key, sent, unit, win, tokens=None):
         plo, phi = EICU_WINDOW_FIO2_PCT
         # Lower-closed, fraction branch first: fio2 0.21 (== 21) is room air,
         # a valid modal observation on a ventilation-linked column, and
-        # ventilation status is site-correlated. Ref: audit E-18 (2026-07-31).
+        # ventilation status is site-correlated.
         if lo <= v <= hi:
             if v == lo:
                 unit[f"{key}:room-air-fraction"] += 1
@@ -718,7 +702,6 @@ def _parse_windowed(raw, key, window, sent=None, win=None, transform=None,
     silent zeroing would also silently reorder cohort selection.
     sent/win/tokens are optional: preflight parses for the value alone and
     counts nothing.
-    Ref: audits E-15, E-22 (2026-07-31 arrival day).
     """
     s = None if sent is None else sent[key]
     t = (raw or "").strip()
@@ -798,7 +781,7 @@ class _Quantiles:
     Values land in a small Python buffer that is folded into compact float64
     chunks, so peak memory is the chunks rather than a list of boxed floats.
 
-    Exactness matters: the -1-sentinel decision (threat T-2) is adopted only
+    Exactness matters: the -1-sentinel decision is adopted only
     after the histogram proves the column's support is contiguous and
     non-negative, and a sampled p01 cannot prove that.
     """
@@ -864,8 +847,6 @@ def _select_cohort(data_dir, *, profile=False, verbose=False,
     duplicate-stay-id. Resolving it silently is not on offer: scan A here
     would keep the last row's label and site while scan B keeps the first
     row's features.
-
-    Refs: EICU-PROTOCOL A.2 and 2.2-2.4; audits E-16, E-11 (2026-07-31).
     """
     drop = Counter()
     warn = []
@@ -882,7 +863,7 @@ def _select_cohort(data_dir, *, profile=False, verbose=False,
     # Raw S0 identity counts. EICU_REFERENCE_PATIENTS / _SITES / _UNIT_STAYS
     # are whole-table headline numbers, so they must be compared against counts
     # taken before any predicate. Post-filter counts are a cohort diagnostic
-    # and go under distinct keys. Ref: audit E-13.
+    # and go under distinct keys.
     raw_pids = set()
     raw_sites = set()
 
@@ -1024,7 +1005,7 @@ def _select_cohort(data_dir, *, profile=False, verbose=False,
         if stay_id in stay_meta:
             # A repeat of the `patient` primary key means a corrupt or
             # concatenated extract. Resolving it silently would make scan A
-            # (last row wins) and scan B (first row wins) disagree. Ref: E-11.
+            # (last row wins) and scan B (first row wins) disagree.
             raise _err("_select_cohort",
                        "patientunitstayid is the PRIMARY KEY of `patient` and "
                        "repeats; a duplicate would file one row's features "
@@ -1090,7 +1071,7 @@ def _select_cohort(data_dir, *, profile=False, verbose=False,
             f"unknown-outcome-level on this extract")
 
     # n_positive, hence prevalence, at every step: the ledger itself then shows
-    # an outcome-correlated selection instead of hiding it in n_stays. Ref: E-9.
+    # an outcome-correlated selection instead of hiding it in n_stays.
     attrition = [{"step": s, "n_stays": int(step_stays[s]),
                   "n_sites": len(step_sites[s]),
                   "n_positive": int(step_pos[s]),
@@ -1133,7 +1114,7 @@ def _prevalence_contrast(y_pos, flag, label):
 
     flag is the presence indicator, so the reported ratio is
     prevalence(absent) / prevalence(present) -- the direction in which an
-    outcome-informative absence channel shows up (audit E-9).
+    outcome-informative absence channel shows up.
     """
     y = np.asarray(y_pos, dtype=bool)
     f = np.asarray(flag, dtype=bool)
@@ -1171,7 +1152,7 @@ def outcome_screen(x_raw, meta, *, names=None):
     DDL already gets wrong, so the screen decides it from the data instead,
     under the registered EICU_FEATURE_AUC_REVIEW rule. That bounds each flag's
     univariate AUC; it cannot establish measurement timing, so a weaker leak
-    through such a flag is not excluded (audit 2026-10 EICU-8).
+    through such a flag is not excluded.
 
     Returns an aggregate-only dict. Per feature: outcome prevalence by stratum
     (binary) or in the top versus bottom decile (continuous), the univariate
@@ -1181,7 +1162,6 @@ def outcome_screen(x_raw, meta, *, names=None):
     NaN in x_raw is its own stratum for binary columns and is ignored for the
     decile contrast, so the screen works on the raw pre-imputation matrix --
     the only place the missingness channel is still visible.
-    Ref: audit E-19 (2026-07-31).
     """
     x = np.asarray(x_raw, dtype=np.float64)
     names = list(FEATURE_NAMES if names is None else names)
@@ -1363,7 +1343,7 @@ def build_raw(data_dir, *, arm="primary", strict_levels=True, verbose=True):
         if stay_id in row_of:
             # Unreachable: scan A already raised duplicate-stay-id. Kept as a
             # second line of defence so the two scans can never silently
-            # disagree about which duplicate wins. Ref: audit E-11.
+            # disagree about which duplicate wins.
             raise _err("build_raw",
                        "patientunitstayid repeats between the two cohort scans",
                        stay_id, reason="duplicate-stay-id")
@@ -1425,7 +1405,7 @@ def build_raw(data_dir, *, arm="primary", strict_levels=True, verbose=True):
                    f"{share:.3f} of rows fell to the OTHER bucket "
                    f"(cap {EICU_MAX_OTHER_SHARE}); top unlisted values {top!r} "
                    f"-- the frozen level tuple is a pre-registered protocol "
-                   f"constant; widen it in SPEC.md and constants, do not let "
+                   f"constant; widen the constant, do not let "
                    f"the head learn a drift bucket "
                    f"(reason=categorical-level-drift)")
             if strict_levels:
@@ -1452,7 +1432,7 @@ def build_raw(data_dir, *, arm="primary", strict_levels=True, verbose=True):
             if stay_id is None:
                 # A non-empty key that fails integer parse is a format artifact
                 # (pandas writes '141258.0'). Skipping it unread would unlink
-                # the row from every downstream gate. Ref: audit E-21.
+                # the row from every downstream gate.
                 tok = (row["patientunitstayid"] or "").strip()
                 if tok:
                     n_badkey += 1
@@ -1494,8 +1474,8 @@ def build_raw(data_dir, *, arm="primary", strict_levels=True, verbose=True):
                 f"writes '141258.0') unlinks the whole table: every row is "
                 f"skipped UNREAD, so no cell-level gate can fire, all "
                 f"{prefix}* columns collapse to the imputation fallback, and "
-                f"the row counts still match the reference (2026-07-31 "
-                f"audit, E-21) (token -> count)",
+                f"the row counts still match the reference "
+                f"(token -> count)",
                 [[t, int(c)] for t, c in top],
                 reason="unparseable-join-key")
     x[:, _IDX_APS_PRESENT] = aps_present.astype(np.float64)
@@ -1514,7 +1494,6 @@ def build_raw(data_dir, *, arm="primary", strict_levels=True, verbose=True):
     #
     # Amendment A6 set that threshold and is post-hoc: the extract had already
     # been read. Every number derived from this extract must carry that label.
-    # Ref: threat T-2; EICU-PROTOCOL.md SS0; audits E-15, E-21.
     negatives = {k: v["other_negative"] for k, v in sent.items()
                  if k.startswith(("aps_", "apv_")) and v["other_negative"]}
     over_neg = {k: {"n_other_negative": int(v), "share": round(v / n, 8)}
@@ -1549,7 +1528,6 @@ def build_raw(data_dir, *, arm="primary", strict_levels=True, verbose=True):
     # The gate covers every key in `sent`, not only aps_/apv_. pre_icu_hours is
     # fed by hospitaladmitoffset, the first-stay tie-breaker, so a silent
     # zeroing there also silently reorders cohort selection.
-    # Ref: audits E-15, E-22.
     unparseable = {}
     for key, counter in sent.items():
         k = counter["unparseable"]
@@ -1583,7 +1561,7 @@ def build_raw(data_dir, *, arm="primary", strict_levels=True, verbose=True):
     # partial absence aborts on. So when the cohort is large enough for that
     # gate to be evaluable, a presence stratum that cannot reach the floor is a
     # broken extract, not a legitimate corpus. The scale condition keeps this
-    # silent on tiny single-trap test corpora. Ref: audit E-21, leg 2.
+    # silent on tiny single-trap test corpora.
     if arm == "primary" and n >= EICU_MIN_OUTCOME_STRATUM:
         starved = {k: {"n_present": v["n_present"], "n_absent": v["n_absent"]}
                    for k, v in outcome_missing.items()
@@ -1624,7 +1602,7 @@ def build_raw(data_dir, *, arm="primary", strict_levels=True, verbose=True):
                 f"either run arm='apache-linked' (which restricts to stays "
                 f"whose day-1 window is complete and pays the immortal-time "
                 f"cost EXPLICITLY) or drop the presence flags from the "
-                f"allowlist -- both are SPEC changes (flag -> strata)",
+                f"allowlist -- both are protocol changes (flag -> strata)",
                 {k: {kk: vv for kk, vv in v.items() if kk != "gate_applies"}
                  for k, v in sorted(offenders.items())},
                 reason="outcome-informative-missingness")
@@ -1665,7 +1643,7 @@ def build_raw(data_dir, *, arm="primary", strict_levels=True, verbose=True):
         res_id[version][r] = sid
         # VARCHAR(50) holding a probability: float() first, then compare. A
         # string comparison ('1e-05' > '0.5' lexically, though 1e-05 < 0.5) is
-        # a bug. Ref: threat T-9; audit 2026-10 GAP-eicu-mock-math-9.
+        # a bug.
         pv = _maybe_float(row["predictedhospitalmortality"])
         res_pred[version][r] = (np.nan if pv is None
                                 or pv == EICU_SENTINEL_MISSING else pv)
@@ -1681,7 +1659,7 @@ def build_raw(data_dir, *, arm="primary", strict_levels=True, verbose=True):
             f"more than EICU_MAX_UNPARSEABLE_SHARE="
             f"{EICU_MAX_UNPARSEABLE_SHARE} of rows ({n_badkey_res} of "
             f"{n_rows_res}) -- the comparator table is UNLINKED by a join-key "
-            f"format artifact (2026-07-31 audit, E-21) (token -> count)",
+            f"format artifact (token -> count)",
             [[t, int(c)] for t, c in top],
             reason="unparseable-join-key")
 
@@ -1710,7 +1688,7 @@ def build_raw(data_dir, *, arm="primary", strict_levels=True, verbose=True):
     # that was not -1, in ~4.1M -- applied to the one column where it would
     # have been fatal rather than cosmetic. Counted and warned, never aborting:
     # an unusable comparator cell is just a missing comparator, and the primary
-    # arm does not use the comparator. Ref: audit RP-8 (2026-08-01).
+    # arm does not use the comparator.
     comp_oor = np.isfinite(comp_pred) & ((comp_pred < 0.0) | (comp_pred > 1.0))
     n_comp_oor = int(comp_oor.sum())
     if n_comp_oor:
@@ -1781,7 +1759,7 @@ def build_raw(data_dir, *, arm="primary", strict_levels=True, verbose=True):
     # wherever it appears.
     #
     # `apache-complete` additionally requires the comparator, so it also
-    # deletes the ~18 zero-coverage hospitals. Ref: audit E-9; threat T-4.
+    # deletes the ~18 zero-coverage hospitals.
     if arm in ("apache-linked", "apache-complete"):
         mask = linked if arm == "apache-linked" else complete
         keep = np.nonzero(mask)[0]
@@ -1965,9 +1943,7 @@ def site_split(site_raw, *, replicate=0):
     208 hospitals: rest 184 -> train 73 / aux 36 / cal 75, against
     MIN_CAL_CLUSTERS = 50, i.e. 50% headroom.
 
-    Disjointness is asserted pairwise over all four sets, target included;
-    fixture_etl.site_split asserts the three train/aux/cal pairs and leaves
-    target disjointness to construction (audit 2026-10 GAP-unreviewed-tests-7).
+    Disjointness is asserted pairwise over all four sets, target included.
 
     Keys are exactly ('train','aux','cal','target') and index arrays are
     dtype=int. Raises EicuError with reason=too-few-sites below
@@ -2044,7 +2020,7 @@ def build_matrix(data_dir, *, arm="primary", strict_levels=True, replicate=0,
 
     Used by the tests. The multi-replicate runner instead calls build_raw once
     and loops site_split plus impute: re-reading a 200k-row extract 20 times
-    is a build error, not a style preference (threat T-16).
+    is a build error, not a style preference.
     """
     x_raw, names, meta = build_raw(data_dir, arm=arm,
                                    strict_levels=strict_levels, verbose=verbose)
@@ -2059,7 +2035,6 @@ def build_matrix(data_dir, *, arm="primary", strict_levels=True, replicate=0,
 # ============================================================ preflight =====
 # The predictions are written here, by the non-certifying preflight, so the
 # pre-registration is emitted before any certificate exists.
-# Ref: EICU-PROTOCOL A.11; threat T-18.
 
 EICU_PREDICTIONS = (
     {"id": "P1",
@@ -2112,7 +2087,7 @@ EICU_PREDICTIONS = (
 def _header_case(raw_header):
     """Classify a header as 'camel', 'lower' or 'mixed', exactly as read.
 
-    The verdict must be decidable from the header alone (audit E-17). Names of
+    The verdict must be decidable from the header alone. Names of
     a single token (age, gender, ph, urine, region) cannot express case at all,
     so a rule demanding an upper-case character in every name would call a
     fully camelCase header 'mixed' on four of the five tables. That reads as
@@ -2352,7 +2327,7 @@ def preflight(data_dir, *, expect_reference=False, verbose=True) -> dict:
     drift, an unknown outcome level, an unrecognised null token, an
     outcome-informative presence flag. Each is reported exactly and listed in
     reference_check["invalid_conditions"], naming the raise build_raw will
-    make, so the fix is a visible SPEC diff rather than an absorption.
+    make, so the fix is a visible change rather than an absorption.
 
     It builds no features and certifies nothing. The only raise is the
     reference-identity check under expect_reference=True.
@@ -2383,7 +2358,7 @@ def preflight(data_dir, *, expect_reference=False, verbose=True) -> dict:
 
     # ---- patient (scan A: predicates + raw profile) ------------------------
     # strict_outcome=False: an unexpected hospitaldischargestatus token must
-    # not abort the step whose job is to tabulate value sets (audit E-16).
+    # not abort the step whose job is to tabulate value sets.
     sel = _select_cohort(data_dir, profile=True, verbose=verbose,
                          strict_outcome=False)
     selected = sel["selected"]
@@ -2412,7 +2387,7 @@ def preflight(data_dir, *, expect_reference=False, verbose=True) -> dict:
                 f"[MEASURE] an age ceiling token {tok!r} is present that is NOT "
                 f"the frozen EICU_AGE_MASK_TOKEN {EICU_AGE_MASK_TOKEN!r}; those "
                 f"stays currently DROP as age-unparseable (a site-correlated "
-                f"exclusion) -- widen the constant in SPEC.md, do not patch here")
+                f"exclusion) -- widen the constant, do not patch here")
 
     patient_block = {
         # `n_hospitals` / `n_uniquepid` are dataset-identity counts, taken at
@@ -2420,7 +2395,7 @@ def preflight(data_dir, *, expect_reference=False, verbose=True) -> dict:
         # are whole-table headline numbers. The post-filter counts are a cohort
         # diagnostic and are named as such: comparing those against the
         # published totals made the mandatory first command abort on the
-        # genuine extract. Ref: audit E-13.
+        # genuine extract.
         "n_rows": sel["n_patient_rows"],
         "n_hospitals": sel["n_hospitals_raw"],
         "n_uniquepid": sel["n_uniquepid_raw"],
@@ -2460,7 +2435,7 @@ def preflight(data_dir, *, expect_reference=False, verbose=True) -> dict:
         # denylist and stays there. The LOS distribution of APACHE-absent
         # versus APACHE-present stays separates the site channel from the
         # outcome channel: if the absent stays are systematically short, they
-        # are short because they ended. Ref: audit E-9.
+        # are short because they ended.
         los = _maybe_float(row.get("unitdischargeoffset", ""))
         if los is not None:
             los_by_stay[stay_id] = los / 60.0
@@ -2510,7 +2485,7 @@ def preflight(data_dir, *, expect_reference=False, verbose=True) -> dict:
                 f"[MEASURE] T-7: categorical level drift in {col!r}: "
                 f"{share:.3f} > cap {EICU_MAX_OTHER_SHARE}; build_raw"
                 f"(strict_levels=True) WILL raise categorical-level-drift. Fix "
-                f"is a visible SPEC + constants diff, re-pinned in "
+                f"is a visible change of a constant, re-pinned in "
                 f"test_constants.py -- never a widened OTHER bucket")
 
     # ---- APACHE tables -----------------------------------------------------
@@ -2544,7 +2519,7 @@ def preflight(data_dir, *, expect_reference=False, verbose=True) -> dict:
         bucket = version_pred.setdefault(
             version, {"available": 0, "minus_one": 0, "empty": 0})
         raw = (row["predictedhospitalmortality"] or "").strip()
-        # VARCHAR(50) holding a probability, so float() first (threat T-9).
+        # VARCHAR(50) holding a probability, so float() first.
         pv = _maybe_float(raw)
         if not raw:
             bucket["empty"] += 1
@@ -2733,7 +2708,7 @@ def preflight(data_dir, *, expect_reference=False, verbose=True) -> dict:
         "aps_absent_positive": _los_summary(
             [s for s in absent_aps if stay_positive.get(s)]),
         "n_los_unavailable": int(len(selected) - len(los_by_stay)),
-        # Appended 2026-09-04 (fix pass): the same summary over the WHOLE
+        # Appended 2026-09-04: the same summary over the WHOLE
         # selected cohort and over its deaths, so the share of stays and of
         # deaths that ended before the hour-24 prediction time is on the
         # record beside the APACHE-absence strata above.
@@ -2802,7 +2777,7 @@ def preflight(data_dir, *, expect_reference=False, verbose=True) -> dict:
     # The patient numerics are gated by the same raise. An APACHE-only
     # projection would call a '\N' in admissionweight -- or in
     # hospitaladmitoffset, the first-stay tie-breaker -- clean, while build_raw
-    # silently zeroed the column. Ref: audit E-22.
+    # silently zeroed the column.
     for c in ("admissionheight", "admissionweight", "hospitaladmitoffset"):
         e = patient_sent[c]
         n = e["n"]
@@ -2852,7 +2827,6 @@ def preflight(data_dir, *, expect_reference=False, verbose=True) -> dict:
                                "expected": ref})
     # Identity is checked against the raw S0 counts. The split projection below
     # uses the cohort site count, which is what site_split actually partitions.
-    # Ref: audit E-13.
     if patient_block["n_hospitals"] != EICU_REFERENCE_SITES:
         mismatches.append({"what": "n_hospitals",
                            "got": patient_block["n_hospitals"],

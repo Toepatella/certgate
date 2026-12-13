@@ -61,45 +61,18 @@ Two rows are planted verbatim for the sentinel tests. The first apacheApsVar
 row written has every numeric at '-1', the second every numeric at ''. Both
 must reach the feature matrix as aps_*__missing == 1.0, never as a finite -1.
 
---signal is on by default, unlike synth_fixture: a mortality corpus with no
-outcome has no use here. It plants a latent severity z ~ N(0,1) per stay, and
-most allowed features are noisy views of z -- age, admissionweight, the 24
-apacheApsVar physiology columns and 18 of the 19 allowlisted apachePredVar
-columns (17 flags and ejectfx; graftcount is drawn independently of z). The
-other patient-table features carry no z.
+A hidden severity z ~ N(0, 1) per stay drives both the outcome and most of the
+allowed predictors, with a random effect per hospital, so mortality is
+predictable and prevalence differs between hospitals. --no-signal turns that
+off. At the two fixed sizes every budget is refused by design; a corpus of 900
+hospitals and 90,000 stays certifies 10%.
 
-The outcome is drawn from P(death) = sigmoid(a + EICU_MOCK_SIGNAL_B*z + u_site)
-with a per-site random effect u_site ~ N(0, EICU_MOCK_SITE_SIGMA_U^2) and `a`
-solved from EICU_MOCK_BASE_RATE. Prevalence is 9.25% in the superpopulation
-(realized 9.38% in the 180-hospital cohort, 9.50% at 208, 9.83% at 900) with
-real between-site heterogeneity, and mortality is genuinely predictable: head
-AUC 0.69 held out at full scale, against an exact population ceiling of 0.748
-for the Bayes-optimal score a + B*z + u_site (0.715 for a score recovering z
-alone; Phi(B/sqrt(2)) = 0.726 is only the rare-event binormal approximation).
+The leak columns, such as the discharge status and the APACHE predictions, are
+written and follow the outcome on purpose: that is what lets the tests show
+that eicu_etl.py keeps them out.
 
-That ceiling is also a limit, stated here rather than discovered later. At the
-frozen EICU_MOCK_SIGNAL_B = 0.85, run_certgate declines every rung at both
-frozen corpus sizes (measured); the calibration note on EICU_MOCK_SIGNAL_LOAD
-carries the atom-unit margin-versus-floor numbers. The contracted test asserts
-an honest outcome, not
-certification, so a decline is conformant -- and only that branch is exercised.
-
-The leak columns -- diedinhospital, actualhospitalmortality,
-unitdischargestatus, the discharge offsets, the APACHE-IVa predictions and the
-rest -- are emitted and correctly correlated with the outcome on purpose. That
-is what lets assert_no_leak_columns prove the ETL excludes them.
-
-Byte-determinism, an identical contract to synth_fixture.TableWriter:
-  - the gzip header is frozen with filename="", mtime=0
-  - io.TextIOWrapper(newline="") lets csv.writer own the line endings
-  - every stream is a random.Random seeded from an f-string
-  - surrogate-id counters are per table, so a --tables subset is a
-    byte-identical projection of the full run
-
-The plan always runs in full regardless of --tables. The signal draws live in
-dedicated `signal:` / `signal-site:` streams, so --no-signal restores the
-label-free draw without shifting any stream, and --site-sigma 0 restores
-uniform site assignment.
+The same seed and arguments give byte-identical files, and --tables writes a
+subset without changing the bytes of the rest.
 
 Usage:
     python -m experiments.eicu_mock --out ./eicu-mock
@@ -108,9 +81,6 @@ Usage:
     python -m experiments.eicu_mock --drift --out ./eicu-drift
 
 Stdlib only.
-
-Refs: SPEC "Real-data protocol (eICU-CRD v2.0)"; EICU-PROTOCOL.md; risk
-register T-2, T-3, T-6, T-8, T-10, T-11.
 """
 
 from __future__ import annotations
@@ -130,8 +100,6 @@ from dataclasses import dataclass, field
 # Generator parameters. These live at the top of the generator; protocol
 # constants live at the top of eicu_etl.py.
 # Pinned literally by tests/test_constants.py::test_eicu_mock_constants_pinned.
-# Ref: audit V7.
-# ---------------------------------------------------------------------------
 
 EICU_MOCK_SEED = 20260801
 EICU_MOCK_SMALL_SITES = 180
@@ -226,7 +194,6 @@ _DRIFT_GENDER = ("F", "M")
 # base rate. At the frozen B and sigma_u the exact superpopulation prevalence
 # is 9.25% (an exact 9.5% would need intercept -2.6173, not -2.6497), and the
 # site-effect draws move the realized value further.
-# Ref: audit 2026-10 GAP-eicu-mock-math-5.
 _SIGNAL_SD = math.sqrt(EICU_MOCK_SIGNAL_B ** 2 + EICU_MOCK_SITE_SIGMA_U ** 2)
 _SIGNAL_LAMBDA = 1.0 / math.sqrt(1.0 + math.pi * _SIGNAL_SD ** 2 / 8.0)
 EICU_MOCK_SIGNAL_INTERCEPT = (
@@ -234,61 +201,6 @@ EICU_MOCK_SIGNAL_INTERCEPT = (
 
 # How strongly each ALLOWED feature leaks z. No leak column carries a loading:
 # the leaks are driven by the outcome directly, which is the point.
-#
-# Calibration note (measured, not guessed). EICU_MOCK_SIGNAL_B, with the
-# intercept and EICU_MOCK_SITE_SIGMA_U, fixes the AUC ceiling -- a score that
-# recovered z perfectly would reach 0.715 at B = 0.85, and the Bayes-optimal
-# a + B*z + u_site 0.748 (Phi(B/sqrt(2)) = 0.726 is the rare-event
-# approximation). The loadings decide only how much of that ceiling a head
-# reaches, so severity sits in the drivers a clinician would name (GCS motor,
-# mean BP, BUN, creatinine, respiratory rate, urine output, age) instead of
-# spreading thin over twenty weak columns. Measured on the small arm:
-# single-column AUC 0.62-0.63; head AUC 0.60 on the calibration split at
-# 9 000 stays (0.59 on the target pool; 232 training events), 0.68-0.69 at
-# 90 000-200 859 stays (2 785-4 837 training events).
-# Ref: audit 2026-10 DOCS-7, GAP-eicu-mock-math-4.
-#
-# Certification is not reached at B = 0.85 at the two frozen corpus sizes --
-# a measured outcome, not an implication of the floor. The walk tests atoms
-# Z_c in [0, 1] whose margin alpha - mean(Z) = mean_c (g_c/M) cov_c
-# (alpha - risk_c) carries the influence factor g_c/M = min(n_c, 100)/100,
-# and certify.margin_floor(n_carrying, DELTA, alpha) -- a heuristic for the
-# margin a level-delta test needs, not an impossibility -- is in those atom
-# units. An oracle ranking by true risk, which no head beats in population,
-# has record-unit margin 0.0354 at alpha = 0.10 (0.0352 on TAU_GRID). Scaled
-# by the calibration hospitals' mean g/M on replicate 0 (0.394 at
-# EICU_MOCK_SMALL_SITES = 180 / 9 000 stays, 0.945 at EICU_MOCK_FULL_SITES =
-# 208 / 200 859) that is about 0.0140 and 0.0335, against floors of 0.0428
-# (63 calibration clusters) and 0.0359 (75). Measured on replicate 0: the
-# head's best alpha = 0.10 calibration margin is 0.0064 and 0.0238, both
-# arms decline every rung, and the oracle, tested at its best threshold,
-# certifies in none of the outcome redraws tried at either size.
-#
-# Those two sizes are the whole of that claim. The crossing depends on how
-# many calibration hospitals there are and on how many stays each carries.
-# With every calibration site at >= 100 stays the floor drops below the
-# oracle margin at n_carrying = 77 (first at 213 hospitals; every total from
-# 215 up yields at least 77); at the full arm's size distribution, at 81;
-# at 900 hospitals / 90 000 stays (mean g/M 0.568), at 134. The fitted head
-# sits below the oracle, so clearing the oracle's crossing does not settle
-# the outcome. The 900-hospital, 90 000-stay mock certifies alpha = 0.10
-# (tau = 0.83, coverage 0.881) with this constant untouched -- the corpus
-# tests/test_eicu_mock.py::test_large_mock_reaches_the_certified_branch
-# (CERTGATE_EICU_LARGE=1) generates. A 1500-hospital, 30 000-stay mock
-# declines every rung: its oracle clears the floor (0.0059 against 0.0046),
-# its head (0.0034) does not.
-#
-# Raising EICU_MOCK_SIGNAL_B to 2.0 (synth_fixture.SIGNAL_B; not matched to
-# certgate SimConfig.sep = 2.2, whose AUC Phi(2.2/sqrt 2) is 0.94 against
-# 0.89 here) lifts the record-unit oracle margin to 0.0585 -- about 0.055 in
-# atom units at the full frozen size, above its 0.0359 floor, but 0.023 at
-# the small one, below 0.0428. Measured on replicate 0: at 180 hospitals /
-# 9 000 stays the head reaches AUC 0.82 and every rung still declines; at
-# 208 / 200 859 alpha = 0.10 certifies (tau = 0.85). So it would reach the
-# certified branch at 208 hospitals only, and either way it is a SPEC +
-# test_constants change.
-#
-# Ref: audit E-20 (2026-07-31); audit 2026-10 GAP-eicu-mock-math-1, -2, -6.
 EICU_MOCK_SIGNAL_LOAD = {
     "age": 15.0,                # years, on gauss(63, 16), clamped to [18, 89]
     "aps_urine": -1250.0,
@@ -625,8 +537,7 @@ class MockConfig:
 # Value helpers
 # ---------------------------------------------------------------------------
 # _num/_integer/_hhmmss below, and make_counter/TableWriter/NullWriter further
-# down, are duplicated from synth_fixture by design -- eicu_mock is
-# stdlib-only (test_etl_imports_no_undeclared_dependency).
+# down, are written out here because this file uses the standard library only.
 
 def _num(value, dp: int) -> str:
     """Fixed-point render; None becomes an empty field (a CSV NULL)."""
@@ -708,7 +619,7 @@ def make_counter(start: int = 1):
 
 
 # ---------------------------------------------------------------------------
-# Writer -- byte-determinism contract, identical to synth_fixture.TableWriter
+# Writer: the same input gives the same bytes
 # ---------------------------------------------------------------------------
 
 class TableWriter:
@@ -852,7 +763,7 @@ def plan_stays(rng: random.Random, cfg: MockConfig, hospitals: list[int],
     """Yield one dict per unit stay, lazily, so memory stays flat at any scale.
 
     Signal draws use the dedicated `signal:` / `signal-site:` streams, so
-    --no-signal changes values, never stream positions (synth_fixture's rule).
+    --no-signal changes values, never stream positions.
 
     Every structural decision is made here: site, admission, visit number,
     offsets, APACHE presence. The plan always runs in full regardless of
@@ -1166,8 +1077,7 @@ def _aps_value(rng: random.Random, col: str, z: float, warts: bool) -> str:
             return _num(v * 100.0, 1)
         # below both windows (-> missing) when v < 0.586; for v >= 0.586 (~20%
         # of these cells) v*0.35 renders >= 0.21, INSIDE the fraction window,
-        # and is kept as a wrong-but-valid fio2. Ref: audit 2026-10
-        # GAP-eicu-mock-math-7.
+        # and is kept as a wrong-but-valid fio2.
         if warts and r < 0.45:
             return _num(v * 0.35, 2)
         return _num(v, 2)

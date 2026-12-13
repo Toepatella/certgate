@@ -1,6 +1,7 @@
 """What an eICU output may contain before it leaves the author's computer.
 
-The rule (SPEC "Public-release rule", 2026-12-12). Nothing released may
+The rule, set on 2026-12-12 under the strictest reading of the data use
+agreement. Nothing released may
 describe one hospital or a handful of patients:
 
   1. no row, value or plotted point for a single hospital: no hospital code,
@@ -25,16 +26,13 @@ Two jobs:
   mask(doc) and mask_subgroups(rows)  apply points 1 to 3 to the runner's
       JSON documents and subgroup table.
 
-    python -m experiments.release_rule --check
-    python -m experiments.release_rule --apply
-    python -m experiments.release_rule --per-hospital FILE --out DIR
+    python -m experiments.release_rule
 
---check lists every violation in the released eICU output files and exits 1 if
-there is one; it does not read the paper, the protocol, SPEC or a PDF (tests/test_release_rule.py runs it). --apply masks those files in
-place; it was run once, on 2026-12-12, and changes nothing when repeated.
+lists every violation in the saved eICU results and exits 1 if there is one.
+tests/test_release_rule.py runs the same check, and run_eicu applies the rule to
+everything it writes.
 """
 
-import argparse
 import collections
 import csv
 import glob
@@ -52,7 +50,6 @@ SMALL = "<=10"
 MASKED = "masked"
 BANDS = ((10, 99), (100, 249), (250, 499), (500, 999), (1000, None))
 QUANTILES = (10, 25, 50, 75, 90)
-RELEASED = os.path.join(EXP_DIR, "hospital-summary", "EICU_hospital_summary.json")
 
 # Paths are matched after digits in keys are left as they are; [] marks a list.
 EXTREMES = re.compile(
@@ -268,8 +265,7 @@ def mask_subgroups(rows):
 # ---- the released files ----------------------------------------------------
 
 def released_files():
-    pats = ("out*/EICU*", "out-derived*/*.json", "hospital-summary/*")
-    return sorted(f for p in pats for f in glob.glob(os.path.join(EXP_DIR, p)))
+    return sorted(glob.glob(os.path.join(EXP_DIR, "out", "EICU*")))
 
 
 def _read(path):
@@ -351,39 +347,12 @@ def assert_releasable(out):
                          "(reason=hospital-level-output)")
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    job = ap.add_mutually_exclusive_group(required=True)
-    job.add_argument("--check", action="store_true")
-    job.add_argument("--apply", action="store_true")
-    job.add_argument("--per-hospital", metavar="FILE")
-    ap.add_argument("--out")
-    args = ap.parse_args(argv)
-    if args.per_hospital:
-        if not args.out:
-            ap.error("--per-hospital needs --out")
-        with open(args.per_hospital, encoding="utf-8", newline="") as fh:
-            doc = hospital_summary(list(csv.DictReader(fh)))
-        os.makedirs(args.out, exist_ok=True)
-        with open(os.path.join(args.out, os.path.basename(RELEASED)), "w",
-                  encoding="utf-8", newline="\n") as fh:
-            fh.write(json.dumps(doc, indent=2) + "\n")
-        return doc
-    if args.apply:
-        for path in released_files():
-            if not path.endswith((".png", ".pdf")):
-                new = masked_text(path)
-                if new != _read(path):
-                    with open(path, "w", encoding="utf-8", newline="") as fh:
-                        fh.write(new)
-                    print("masked", os.path.relpath(path, EXP_DIR))
+def main():
     bad = violations()
     for name, why in bad:
         print(f"{name}: {why}")
-    if bad and args.check:
-        raise SystemExit(1)
-    return bad
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

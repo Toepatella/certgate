@@ -1,37 +1,30 @@
-"""Frozen constants.
+"""The constants fixed before any result was read (Supplementary Table S2).
 
-Every value here is pinned literally by tests/test_constants.py, so any drift
-fails CI. That is our lightweight, verifiable stand-in for pre-registration.
-
-These are the a-priori surface of the certified-gate protocol. Nothing
-downstream may redefine them.
-
-Refs: SPEC "Frozen constants"; audit F13.
+tests/test_constants.py compares each with its literal value.
 """
 
 import numpy as np
 
 SEED = 20260721
-SPLIT_FRACTIONS = (0.40, 0.20, 0.40)     # S_train / S_aux / S_cal, site-disjoint
-ALPHA_LADDER = (0.05, 0.10)
-DELTA = 0.05
-BBSE_DELTA_CONF = 0.025                  # BBSE box confidence share
-BBSE_DELTA_BET = 0.025                   # BBSE betting-test share (sum = DELTA)
-BBSE_BONFERRONI = 4                      # box covers (c0, c1, pi_source, q_target) — audit V2
-M_INFLUENCE = 100
-TAU_GRID = np.linspace(0.55, 0.99, 23)
-WSR_LAMBDA_CAP = 0.9                     # lambda cap = 0.9 / (1 - alpha)
+SPLIT_FRACTIONS = (0.40, 0.20, 0.40)  # training, auxiliary, calibration hospitals
+ALPHA_LADDER = (0.05, 0.10)  # the two error budgets
+DELTA = 0.05  # chance that a certificate is wrong
+BBSE_DELTA_CONF = 0.025  # label-shift mode: share for its intervals
+BBSE_DELTA_BET = 0.025  # and for its betting test
+BBSE_BONFERRONI = 4  # number of intervals
+M_INFLUENCE = 100  # no hospital counts for more records than this
+TAU_GRID = np.linspace(0.55, 0.99, 23)  # candidate thresholds
+WSR_LAMBDA_CAP = 0.9  # largest bet is 0.9 / (1 - alpha)
 WSR_VAR_FLOOR = 1e-8
-WSR_MU0, WSR_S2_0 = 0.5, 0.25
-MIN_CAL_CLUSTERS = 50                    # RECORD-CARRYING calibration clusters (audit B-5)
-MIN_ANSWERABLE = 10                      # registered target-pool floor (audit B-6)
-BBSE_GAP_FLOOR = 0.10                    # worst-case (c1 - c0) below this -> decline
-BBSE_MIN_TARGET_SITES = 10               # q cluster-bootstrap floor (verification F1):
-                                         # 2 <= K < floor declines "bbse-target-clustering"
-BBSE_BOOT = 2000                         # required VALID resamples
-BBSE_BOOT_MAX_ATTEMPTS = 4000            # total attempts before declining (audit B-8)
+WSR_MU0, WSR_S2_0 = 0.5, 0.25  # starting mean and variance
+MIN_CAL_CLUSTERS = 50  # calibration hospitals with records
+MIN_ANSWERABLE = 10  # records in the target pool
+BBSE_GAP_FLOOR = 0.10  # decline below this confusion-rate gap
+BBSE_MIN_TARGET_SITES = 10  # decline with 2 to 9 target hospitals
+BBSE_BOOT = 2000  # valid bootstrap resamples needed
+BBSE_BOOT_MAX_ATTEMPTS = 4000
 PI_CLIP = 1e-4
-SD_REL_TOL = 1e-9                        # guarded standardization (audit F06: relative, not ==0)
-HEAD_C = 1.0
+SD_REL_TOL = 1e-9  # a predictor this constant is not scaled
+HEAD_C = 1.0  # L2-regularised logistic model
 HEAD_MAX_ITER = 2000
 MODE_BASELINE, MODE_BBSE = 0, 1

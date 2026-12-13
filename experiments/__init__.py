@@ -1,1 +1,1 @@
-"""CertGate synthetic-harness experiments (SPEC section "Experiments")."""
+"""Simulation and eICU experiments behind the paper."""
