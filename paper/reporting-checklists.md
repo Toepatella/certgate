@@ -43,14 +43,14 @@ Topics are paraphrased; the guidelines hold the full item texts. "Partly" means 
 | 14 | Approaches to fairness | 3.4 Predictors and missing data (sex and ethnicity are predictors); 4.5 Who is deferred; Table 3; 5.4 Implications for use | Partly | Subgroups were examined after the fact; the article does not say that no fairness method was used in fitting the model. |
 | 15 | Model output and thresholds | 3.1 Setting; 3.10 The threshold walk and the two budgets; 5.5 Limitations | Partly | The choice of answering threshold is described in full; the 0.5 decision threshold is called inherited, without further reason. |
 | 16 | Development against evaluation data | 3.3 Participants, outcome and prediction time; 3.6 Hospital splits and sample size (one cohort, one set of definitions, disjoint hospitals) | Reported | |
-| 17 | Ethics approval and consent | Ethics statement | Partly | Author to complete: the outcome of the ethics determination. Consent is addressed. |
+| 17 | Ethics approval and consent | Ethics statement | Partly | No determination from a research ethics board has been obtained; the statement says so. Consent is addressed. |
 | 18a | Funding | Funding | Reported | |
 | 18b | Conflicts of interest | Declaration of competing interest | Reported | |
 | 18c | Protocol access | 3.2 Data source and protocol; Registration; Data availability; part F | Reported | |
 | 18d | Registration | Abstract; 3.2 Data source and protocol; 5.5 Limitations; Registration (stated as not registered) | Reported | |
 | 18e | Data availability | Data availability | Reported | |
 | 18f | Code availability | Code availability; part I | Reported | |
-| 19 | Patient and public involvement | Patient and public involvement (heading only) | Not reported | Author to complete: the statement on involvement. |
+| 19 | Patient and public involvement | Patient and public involvement | Reported | None took part. |
 | 20a | Participant flow | 4.1 Participants; Table 1 | Reported | |
 | 20b | Participant characteristics and missing data | 4.1 Participants; Table 1; Table 3 | Partly | No table of baseline characteristics, overall or by type of hospital; gap stated in 5.5 Limitations. |
 | 20c | Evaluation against development distributions | Not addressed; gap listed in part K | Not reported | Predictor and outcome distributions are not compared between development and held-out hospitals. |
