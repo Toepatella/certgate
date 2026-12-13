@@ -84,6 +84,7 @@ certgate/
     eicu_mock.py       ← schema-faithful eICU mock corpus (stdlib only)
     eicu_etl.py        ← eICU extract → cohorts (stdlib + numpy only)
     run_eicu.py        ← eICU preflight + certification runner
+    release_rule.py    ← what an eICU output may contain before it is released (no single hospital, no count of 1–10)
     boundary_level.py  ← the betting test's error rate when the true mean sits at the budget
     comparators.py     ← E8 alternative cluster-aware bounds (pure arithmetic)
     panel_s2_tables.py ← read-only analysis behind SI Tables S7–S8
@@ -99,11 +100,12 @@ certgate/
     out-e9a-rescore/   ← replay + rescoring of the E9 label-shift power frontier (POST-HOC, 2026-09-04)
     out-e9b-positives/ ← second arm of the E9 false-negative frontier, positives-normalised atom (POST-HOC, 2026-09-04)
     out-e9-exact/      ← closed-form estimands behind the label-shift and false-negative frontiers (POST-HOC, 2026-10-29; not in the current manuscript)
+    hospital-summary/  ← the per-hospital eICU arm grouped by hospital size, and the list of files masked on 2026-12-12
     boundary-level/    ← level of the betting test with the true mean exactly at the budget (POST-HOC, 2026-12-12; SI part A)
     out-bbse-probe/    ← coverage probe of the BBSE uncertainty box, head held fixed (POST-HOC, 2026-09-04)
     out-settled/       ← clause-by-clause settlement of the seven registered eICU predictions (POST-HOC, 2026-09-04)
     out-derived/       ← read-only numbers derived from the released aggregates (POST-HOC, 2026-09-04)
-    out-derived-r2/    ← corrected re-derivation; out-derived/ stays as released (POST-HOC, 2026-10-29)
+    out-derived-r2/    ← corrected re-derivation; out-derived/ stays as released, apart from the 2026-12-12 masking (POST-HOC, 2026-10-29)
     out-timing/        ← eICU preflight re-run for runtime and LOS-window facts (aggregate-only sidecar, POST-HOC, 2026-09-05)
     out-rev2/          ← eICU 20-replicate re-run with appended diagnostics; the released run stays canonical (aggregate-only sidecar, POST-HOC, 2026-09-05)
     out-eicu-composition/ ← corrected eICU BBSE-implied composition and exact S_aux margin, from the restricted extract (aggregate-only sidecar, POST-HOC, 2026-10-29)
@@ -166,7 +168,7 @@ Figure → source map (as called out in the draft; the build keeps four figures 
 |---|---|
 | 1 | `paper/figures-src/pipeline.tex` (schematic, compiled at build time) |
 | 2 | `experiments/out/EICU_pooled.csv` |
-| 3 | `experiments/out/EICU_per_site.csv` |
+| 3 | `experiments/hospital-summary/EICU_hospital_summary.json` (grouped by size; the per-hospital table is not released) |
 | 4 | `experiments/out/E8_comparators.csv`, `E8_noise.csv`, `E8_heads.csv` |
 | S1 | `experiments/out/EICU_diagnostics.json` (SI, POST-HOC) |
 | S2 | `experiments/out/EICU_reliability_panel.json` (SI, POST-HOC) |
@@ -174,7 +176,7 @@ Figure → source map (as called out in the draft; the build keeps four figures 
 | S4 | `experiments/out/E3_concept_shift.csv` (SI) |
 | S5 | `experiments/out/E7_comparator.csv` (SI) |
 
-Main-text tables: 1 = eICU cohort flow, 2 = eICU certification over the 20 re-splits, 3 = eICU answered fraction and error by subgroup (POST-HOC; `experiments/out-subgroups/EICU_subgroups.csv`); the Introduction also ends with an unnumbered Statement of Significance table. SI tables: S1 = post-hoc analyses and corrections, S2 = fixed constants, S3 = hospital-count sweep in simulation, S4 = operating characteristics among answered eICU stays (POST-HOC), S5 = the model's discrimination and calibration over the 20 re-splits, S6 = registered predictions, failure criteria and screens against observed, S7 = operating characteristics in simulation, S8 = influence-cap sweep. Seven released images show results this manuscript does not plot and stay in the repository as released outputs: `E2_label_shift.png`, `E4_site_sweep.png`, `E5_explain.png`, `E6_fairness.png`, `E6_reliability.png`, `E9_frontiers.png` and `out-e9b-positives/E9b_fnr_positives.png`. The archived release (tag `submission-candidate-4`) carries the earlier manuscript; a figure, table or section number quoted in a frozen sidecar README, a dashboard page, a test docstring, a code comment or `CODE-AUDIT.md` is in that manuscript's numbering, not this one's. And `experiments/out-sens/` is the frozen 2026-07-31 sensitivity-arm record: it predates the reliability panel, so it legitimately lacks the three `EICU_reliability*` files a current-code rerun would add.
+Main-text tables: 1 = eICU cohort flow, 2 = eICU certification over the 20 re-splits, 3 = eICU answered fraction and error by subgroup (POST-HOC; `experiments/out-rev2/EICU_subgroups.csv`); the Introduction also ends with an unnumbered Statement of Significance table. SI tables: S1 = post-hoc analyses and corrections, S2 = fixed constants, S3 = hospital-count sweep in simulation, S4 = operating characteristics among answered eICU stays (POST-HOC), S5 = the model's discrimination and calibration over the 20 re-splits, S6 = registered predictions, failure criteria and screens against observed, S7 = operating characteristics in simulation, S8 = influence-cap sweep. Seven released images show results this manuscript does not plot and stay in the repository as released outputs: `E2_label_shift.png`, `E4_site_sweep.png`, `E5_explain.png`, `E6_fairness.png`, `E6_reliability.png`, `E9_frontiers.png` and `out-e9b-positives/E9b_fnr_positives.png`. The archived release (tag `submission-candidate-4`) carries the earlier manuscript; a figure, table or section number quoted in a frozen sidecar README, a dashboard page, a test docstring, a code comment or `CODE-AUDIT.md` is in that manuscript's numbering, not this one's. And `experiments/out-sens/` is the frozen 2026-07-31 sensitivity-arm record: it predates the reliability panel, so it legitimately lacks the three `EICU_reliability*` files a current-code rerun would add.
 
 Cloning without SSH keys: `git clone https://github.com/Toepatella/certgate.git`
 

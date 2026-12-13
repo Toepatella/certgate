@@ -117,10 +117,11 @@ def mock_certified_run(tmp_path_factory, mock_small):
     quick=True skips the figures, which keeps the cost in the seconds.
     """
     out = str(tmp_path_factory.mktemp("eicu_panel_run") / "out")
+    private = str(tmp_path_factory.mktemp("eicu_panel_private"))
     payload = run_eicu.run_certification(mock_small["dir"], out,
                                          replicates=1, quick=True,
-                                         verbose=False)
-    return dict(out=out, payload=payload)
+                                         verbose=False, private_out=private)
+    return dict(out=out, payload=payload, private=private)
 
 
 def test_mock_run_writes_the_reliability_panel(mock_certified_run):
@@ -496,10 +497,12 @@ def test_a_panel_error_costs_a_diagnostic_and_never_the_certificate(
     assert calls == [0], "the planted failure must be reached exactly once"
 
     # (a) the certified run completed and its own artifacts are all there
-    for name in ("EICU_pooled.csv", "EICU_per_site.csv",
+    for name in ("EICU_pooled.csv", "EICU_hospital_summary.json",
                  "EICU_diagnostics.json", "EICU_certificate.json",
-                 "EICU-SUMMARY.md", "EICU_pooled.png", "EICU_per_site.png"):
+                 "EICU-SUMMARY.md", "EICU_pooled.png"):
         assert os.path.exists(os.path.join(out, name)), name
+    # no per-hospital table or scatter is written unless a private place is named
+    assert not [f for f in os.listdir(out) if "per_site" in f]
     assert payload["pooled"]["replicates"] == 1
     for alpha in ALPHA_LADDER:
         # every rung was still evaluated for the replicate whose panel died
@@ -866,7 +869,9 @@ def test_mock_run_appends_the_comparator_and_per_site_columns(
         assert rung["mean_head_auc_answered"] is None
         assert "EVERY held-out stay" in rung["pool_note"]
 
-    with open(os.path.join(out, "EICU_per_site.csv"), encoding="ascii") as fh:
+    assert not os.path.exists(os.path.join(out, "EICU_per_site.csv"))
+    with open(os.path.join(mock_certified_run["private"], "EICU_per_site.csv"),
+              encoding="ascii") as fh:
         rows = list(csv.DictReader(fh))
     assert list(rows[0])[-1] == "share_75plus"
     assert list(rows[0])[:17] == [
@@ -900,8 +905,10 @@ def test_mock_run_appends_the_aps_present_subgroup_dimension(
     assert run_eicu.EICU_SUBGROUP_DIMS[-1] == "aps_present"
     aps = [r for r in rows if r["dim"] == "aps_present"]
     assert sorted(r["level"] for r in aps) == ["absent", "present"]
-    assert sum(int(r["n"]) for r in aps) == sum(
-        int(r["n"]) for r in rows if r["dim"] == "gender")   # one partition each
+    # one partition each, up to the counts of 1 to 10 the release rule blanks
+    sex = [r["n"] for r in rows if r["dim"] == "gender"]
+    short = (sum(int(r["n"]) for r in aps) - sum(int(n) for n in sex if n))
+    assert 0 <= short <= 10 * sex.count("")
     block = mock_certified_run["payload"]["subgroups"]
     assert set(block["dims"]["aps_present"]) == {"absent", "present"}
     note = block["dim_notes"]["aps_present"]

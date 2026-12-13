@@ -137,45 +137,53 @@ def fig2():
 
 
 def fig3():
-    """EICU_per_site.csv: every held-out hospital pool at the 10% budget."""
-    every = rows("EICU_per_site", alpha="0.1")
-    pools = true(every, "certified")
-    size, error = col(pools, "n_target"), col(pools, "answered_err_rate")
-    fraction = col(pools, "coverage")
-    clear = np.array([r["hard"] == "True" for r in pools])
-    hospital = np.array([r["site"] for r in pools])
-    above = error > 0.10
-    two = np.isin(hospital, hospital[clear])
-    check("pools reached", (len(pools), len(every)), (477, 480))
-    check("hospitals in the pools", len(set(hospital)), 184)
-    check("pools above 10%", int(above.sum()), 13)
-    check("hospitals above 10%", len(set(hospital[above])), 6)
-    check("their pool sizes", (size[above].min(), size[above].max()), (15, 220))
-    check("clear exceedances", int(clear.sum()), 7)
-        check("clear exceedances, by hospital",
-          [int(clear[size == n].sum()) for n in ()], [4, 3])
-    check("pools above 10% on the two hospitals", int((above & two).sum()), 8)
-        check("median error", np.median(error), "0.0448")
-    check("10th percentile of error", np.quantile(error, 0.1), "0.0188")
-    check("90th percentile of error", np.quantile(error, 0.9), "0.0776")
+    """EICU_hospital_summary.json: hospital pools at the 10% budget, grouped
+    by size so that nothing drawn belongs to one hospital."""
+    with open(DATA.parent / "hospital-summary" / "EICU_hospital_summary.json",
+              encoding="utf-8") as f:
+        doc = json.load(f)
+    d = doc["budgets"]["0.1"]
+    bands = d["by_size"]
+    q = d["answered_error"]
+    check("pools reached", (d["n_pools_certified"], doc["n_pools"]), (477, 480))
+    check("hospitals in the pools", d["n_hospitals_certified"], 184)
+    check("pools above 10%", d["n_above_budget"], 13)
+    check("hospitals above 10%", d["n_hospitals_above_budget"], 6)
+    check("clear exceedances", d["n_clearly_above"], 7)
+    check("hospitals clearly above", d["n_hospitals_clearly_above"], 2)
+    check("pools above 20%", sum(b["n_above_twice_budget"] for b in bands), 3)
+    check("clear exceedances by size",
+          [b["n_clearly_above"] for b in bands], [0, 7, 0, 0, 0])
+    check("fewest hospitals in a group", min(b["n_hospitals"] for b in bands), 27)
+    check("median error", q["p50"], "0.0448")
+    check("10th percentile of error", q["p10"], "0.0188")
+    check("90th percentile of error", q["p90"], "0.0776")
 
-    fig, (a, b) = plt.subplots(1, 2, figsize=(WIDTH, 3.0), layout="constrained")
-    for ax, y in ((a, error), (b, fraction)):
-        ax.scatter(size[~clear], y[~clear], s=11, facecolor="none",
-                   edgecolor=BLUE, lw=0.6, clip_on=False,
-                   label="other hospital pool")
-        ax.scatter(size[clear], y[clear], s=26, marker="^", color=ORANGE,
-                   edgecolor="black", lw=0.5, zorder=3,
-                   label="clear exceedance of the 10% budget (7 of 477)")
-        ax.set(xscale="log", xlim=(8, 6000),
-               xlabel="Records in the held-out hospital pool")
-        ax.set_xticks([10, 100, 1000], ["10", "100", "1,000"])
+    fig, (a, b) = plt.subplots(1, 2, figsize=(WIDTH, 3.2), layout="constrained")
+    x = np.arange(len(bands))
+    for ax, key in ((a, "answered_error"), (b, "answered_fraction")):
+        p = {k: np.array([g[key][k] for g in bands])
+             for k in ("p10", "p25", "p50", "p75", "p90")}
+        ax.vlines(x, p["p10"], p["p90"], color=BLUE, lw=1.2)
+        ax.bar(x, p["p75"] - p["p25"], bottom=p["p25"], width=0.5,
+               facecolor=PALE_BLUE, edgecolor=BLUE, lw=0.8, zorder=2)
+        ax.hlines(p["p50"], x - 0.25, x + 0.25, color="black", lw=1.6, zorder=3)
+        ax.set_xticks(x, [g["records"].replace(" to ", "\u2013")
+                          .replace("1000 or more", "1,000+") for g in bands])
+        ax.set(xlabel="Records in the held-out hospital pool",
+               xlim=(-0.6, len(bands) - 0.4))
     level(a, 0.10, "10% budget")
-    a.set(ylim=(0, 0.3), ylabel="Error among answered stays")
-    b.set(ylim=(0.3, 1.0), ylabel="Answered fraction")
+    for i, g in enumerate(bands):
+        a.text(i, 0.172, f"{g['n_pools']}\n{g['n_above_budget']}\n"
+               f"{g['n_clearly_above']}", ha="center", va="top", fontsize=7,
+               linespacing=1.35)
+    a.text(-0.72, 0.172, "pools\nabove 10%\nclearly above", ha="right",
+           va="top", fontsize=7, linespacing=1.35)
+    a.set(ylim=(0, 0.175), ylabel="Error among answered stays")
+    a.set_yticks([0, 0.05, 0.10])
+    b.set(ylim=(0.6, 1.005), ylabel="Answered fraction")
     panel(a, "a", "Error")
     panel(b, "b", "Answered fraction")
-    fig.legend(*a.get_legend_handles_labels(), loc="outside lower center", ncol=2)
     return fig
 
 

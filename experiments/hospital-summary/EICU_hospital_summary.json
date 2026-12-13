@@ -1,0 +1,800 @@
+{
+  "rule": "experiments/release_rule.py: no value describes one hospital",
+  "pool": "one held-out hospital on one re-split",
+  "n_pools": 480,
+  "n_hospitals": 186,
+  "budgets": {
+    "0.05": {
+      "n_pools_certified": 0,
+      "n_hospitals_certified": 0,
+      "answered_error": null,
+      "n_above_budget": 0,
+      "n_hospitals_above_budget": 0,
+      "n_clearly_above": 0,
+      "n_hospitals_clearly_above": 0,
+      "by_size": [
+        {
+          "records": "10 to 99",
+          "n_pools": 0,
+          "n_hospitals": 0,
+          "n_above_budget": 0,
+          "n_clearly_above": 0,
+          "n_above_twice_budget": 0,
+          "answered_error": null,
+          "answered_fraction": null
+        },
+        {
+          "records": "100 to 249",
+          "n_pools": 0,
+          "n_hospitals": 0,
+          "n_above_budget": 0,
+          "n_clearly_above": 0,
+          "n_above_twice_budget": 0,
+          "answered_error": null,
+          "answered_fraction": null
+        },
+        {
+          "records": "250 to 499",
+          "n_pools": 0,
+          "n_hospitals": 0,
+          "n_above_budget": 0,
+          "n_clearly_above": 0,
+          "n_above_twice_budget": 0,
+          "answered_error": null,
+          "answered_fraction": null
+        },
+        {
+          "records": "500 to 999",
+          "n_pools": 0,
+          "n_hospitals": 0,
+          "n_above_budget": 0,
+          "n_clearly_above": 0,
+          "n_above_twice_budget": 0,
+          "answered_error": null,
+          "answered_fraction": null
+        },
+        {
+          "records": "1000 or more",
+          "n_pools": 0,
+          "n_hospitals": 0,
+          "n_above_budget": 0,
+          "n_clearly_above": 0,
+          "n_above_twice_budget": 0,
+          "answered_error": null,
+          "answered_fraction": null
+        }
+      ]
+    },
+    "0.1": {
+      "n_pools_certified": 477,
+      "n_hospitals_certified": 184,
+      "answered_error": {
+        "p10": 0.0188,
+        "p25": 0.0316,
+        "p50": 0.0448,
+        "p75": 0.0591,
+        "p90": 0.0776
+      },
+      "n_above_budget": 13,
+      "n_hospitals_above_budget": 6,
+      "n_clearly_above": 7,
+      "n_hospitals_clearly_above": 2,
+      "by_size": [
+        {
+          "records": "10 to 99",
+          "n_pools": 63,
+          "n_hospitals": 27,
+          "n_above_budget": 4,
+          "n_clearly_above": 0,
+          "n_above_twice_budget": 0,
+          "answered_error": {
+            "p10": 0.0,
+            "p25": 0.0,
+            "p50": 0.04,
+            "p75": 0.07,
+            "p90": 0.09
+          },
+          "answered_fraction": {
+            "p10": 0.73,
+            "p25": 0.79,
+            "p50": 0.85,
+            "p75": 0.92,
+            "p90": 1.0
+          }
+        },
+        {
+          "records": "100 to 249",
+          "n_pools": 72,
+          "n_hospitals": 29,
+          "n_above_budget": 9,
+          "n_clearly_above": 7,
+          "n_above_twice_budget": 3,
+          "answered_error": {
+            "p10": 0.01,
+            "p25": 0.03,
+            "p50": 0.05,
+            "p75": 0.07,
+            "p90": 0.13
+          },
+          "answered_fraction": {
+            "p10": 0.77,
+            "p25": 0.84,
+            "p50": 0.92,
+            "p75": 0.96,
+            "p90": 0.98
+          }
+        },
+        {
+          "records": "250 to 499",
+          "n_pools": 104,
+          "n_hospitals": 37,
+          "n_above_budget": 0,
+          "n_clearly_above": 0,
+          "n_above_twice_budget": 0,
+          "answered_error": {
+            "p10": 0.02,
+            "p25": 0.03,
+            "p50": 0.04,
+            "p75": 0.05,
+            "p90": 0.07
+          },
+          "answered_fraction": {
+            "p10": 0.81,
+            "p25": 0.87,
+            "p50": 0.9,
+            "p75": 0.94,
+            "p90": 0.96
+          }
+        },
+        {
+          "records": "500 to 999",
+          "n_pools": 109,
+          "n_hospitals": 42,
+          "n_above_budget": 0,
+          "n_clearly_above": 0,
+          "n_above_twice_budget": 0,
+          "answered_error": {
+            "p10": 0.02,
+            "p25": 0.03,
+            "p50": 0.04,
+            "p75": 0.06,
+            "p90": 0.07
+          },
+          "answered_fraction": {
+            "p10": 0.82,
+            "p25": 0.86,
+            "p50": 0.9,
+            "p75": 0.93,
+            "p90": 0.95
+          }
+        },
+        {
+          "records": "1000 or more",
+          "n_pools": 129,
+          "n_hospitals": 49,
+          "n_above_budget": 0,
+          "n_clearly_above": 0,
+          "n_above_twice_budget": 0,
+          "answered_error": {
+            "p10": 0.03,
+            "p25": 0.04,
+            "p50": 0.05,
+            "p75": 0.06,
+            "p90": 0.07
+          },
+          "answered_fraction": {
+            "p10": 0.82,
+            "p25": 0.86,
+            "p50": 0.91,
+            "p75": 0.92,
+            "p90": 0.94
+          }
+        }
+      ]
+    }
+  },
+  "outcomes": [
+    {
+      "replicate": 0,
+      "n_pools": 13,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 0,
+      "n_pools": 11,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 1,
+      "n_pools": 13,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 1,
+      "n_pools": 11,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 2,
+      "n_pools": 7,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 2,
+      "n_pools": 17,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 3,
+      "n_pools": 9,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 3,
+      "n_pools": 15,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 4,
+      "n_pools": 10,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 4,
+      "n_pools": 14,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 5,
+      "n_pools": 13,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 5,
+      "n_pools": 11,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 6,
+      "n_pools": 13,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 6,
+      "n_pools": 11,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 7,
+      "n_pools": 12,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 7,
+      "n_pools": 12,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 8,
+      "n_pools": 11,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 8,
+      "n_pools": 13,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 9,
+      "n_pools": 12,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 9,
+      "n_pools": 12,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 10,
+      "n_pools": 11,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 10,
+      "n_pools": 12,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 10,
+      "n_pools": 1,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "pool-too-small"
+        },
+        "0.1": {
+          "certified": false,
+          "reason": "pool-too-small"
+        }
+      }
+    },
+    {
+      "replicate": 11,
+      "n_pools": 10,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 11,
+      "n_pools": 14,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 12,
+      "n_pools": 13,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 12,
+      "n_pools": 11,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 13,
+      "n_pools": 6,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 13,
+      "n_pools": 17,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 13,
+      "n_pools": 1,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "pool-too-small"
+        },
+        "0.1": {
+          "certified": false,
+          "reason": "pool-too-small"
+        }
+      }
+    },
+    {
+      "replicate": 14,
+      "n_pools": 13,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 14,
+      "n_pools": 11,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 15,
+      "n_pools": 11,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 15,
+      "n_pools": 13,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 16,
+      "n_pools": 13,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 16,
+      "n_pools": 11,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 17,
+      "n_pools": 10,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 17,
+      "n_pools": 14,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 18,
+      "n_pools": 12,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 18,
+      "n_pools": 12,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 19,
+      "n_pools": 11,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:bbse-misspecified"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:bbse-misspecified"
+        }
+      }
+    },
+    {
+      "replicate": 19,
+      "n_pools": 12,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "baseline:failsafe|bbse:failsafe"
+        },
+        "0.1": {
+          "certified": true,
+          "reason": "bbse:failsafe"
+        }
+      }
+    },
+    {
+      "replicate": 19,
+      "n_pools": 1,
+      "budgets": {
+        "0.05": {
+          "certified": false,
+          "reason": "pool-too-small"
+        },
+        "0.1": {
+          "certified": false,
+          "reason": "pool-too-small"
+        }
+      }
+    }
+  ]
+}

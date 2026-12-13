@@ -10,8 +10,9 @@ clause by clause from the released files, so the settlement can be diffed
 against the text instead of trusted.
 
 Everything is read from experiments/out/: the predictions from the preflight,
-the observations from EICU_pooled.csv, EICU_per_site.csv,
-EICU_diagnostics.json and EICU_attrition.csv. The restricted extract is never
+the observations from EICU_pooled.csv, EICU_diagnostics.json and
+EICU_attrition.csv, and the per-hospital arm's from
+hospital-summary/EICU_hospital_summary.json. The restricted extract is never
 touched, nothing under a frozen output directory is opened for writing, and
 EICU-SUMMARY.md is never a target -- its section list is an append-only pin,
 so the settlement lives in its own file.
@@ -54,13 +55,14 @@ from experiments.derive_fixpass_numbers import (EXP_DIR, assert_not_frozen,
                                                 operative_rankings,
                                                 run_block, rel_path,
                                                 _read_csv, _read_json)
+from experiments.release_rule import outcome_rows
 from experiments.run_eicu import _write_json
 
 OUT_DIR = os.path.join(EXP_DIR, "out-settled")
 INPUTS = dict(
     preflight="out/EICU_preflight.json",
     pooled="out/EICU_pooled.csv",
-    per_site="out/EICU_per_site.csv",
+    hospital_summary="hospital-summary/EICU_hospital_summary.json",
     diagnostics="out/EICU_diagnostics.json",
     attrition="out/EICU_attrition.csv",
 )
@@ -439,7 +441,7 @@ def settle(paths=None):
                          f"{missing} (reason=missing-input)")
     preflight = _read_json(paths["preflight"])
     pooled = _read_csv(paths["pooled"])
-    per_site = _read_csv(paths["per_site"])
+    per_site = outcome_rows(_read_json(paths["hospital_summary"]))
     diagnostics = _read_json(paths["diagnostics"])
     attrition = _read_csv(paths["attrition"])
     registered = {p["id"]: p for p in preflight["predictions"]}

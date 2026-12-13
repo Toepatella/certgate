@@ -20,7 +20,10 @@ CLI:
 
     python -m experiments.run_eicu --data DIR --out DIR [--preflight]
             [--arm primary|apache-complete] [--replicates N] [--quick]
-            [--no-reference-check]
+            [--no-reference-check] [--private-out DIR]
+
+--private-out takes the per-hospital rows, which are never released or
+committed; --out gets their grouped summary.
 
 --data and --out are both required in both modes; --out has no default
 because the summary and provenance are written even when a run aborts, and
@@ -76,6 +79,7 @@ from certgate.explain import (cohort_abstention_profile,
                               gaussian_conditional_shapley_matrix)
 from certgate import reliability as rp
 from experiments import eicu_etl as etl
+from experiments import release_rule
 from experiments.run_synthetic import (_rm_on_pool, _per_site_exceed_frac,
                                        _write_csv, _rate, _row_for)
 
@@ -350,7 +354,7 @@ def _write_json(path, payload, where, *, per_item_keys=()):
     Each item must be a dict. The per-item gate is a no-op on scalars, so a flat
     float list under a named key would otherwise slip through ungated.
     """
-    ready = _json_ready(payload)
+    ready = release_rule.mask(_json_ready(payload))
     if per_item_keys and isinstance(ready, dict):
         envelope = {
             k: (f"<{len(v)} items gated individually>"
@@ -1335,10 +1339,11 @@ def _reliability_figure(out, panel_payloads, verbose):
     _say(verbose, f"wrote {EICU_OUT_PREFIX}_reliability_panel.png")
 
 
-def _figures(out, pooled_rows, per_site_rows, panel_payloads, verbose):
-    """Three figures: matplotlib Agg, house palette, no seaborn.
+def _figures(out, pooled_rows, panel_payloads, verbose):
+    """Two figures: matplotlib Agg, house palette, no seaborn.
 
-    The third is the post-hoc panel figure (SPEC Experiments)."""
+    The second is the post-hoc panel figure (SPEC Experiments). The scatter
+    with one point per hospital went with the public-release rule."""
     alphas = list(ALPHA_LADDER)
     fig, ax = plt.subplots(1, 3, figsize=(16, 4))
     cert_rate, mean_cov = [], []
@@ -1386,40 +1391,7 @@ def _figures(out, pooled_rows, per_site_rows, panel_payloads, verbose):
     fig.savefig(os.path.join(out, f"{EICU_OUT_PREFIX}_pooled.png"), dpi=110)
     plt.close(fig)
 
-    fig, ax = plt.subplots(1, 2, figsize=(12, 4))
-    op_alpha = None
-    for a in alphas:
-        if any(r["certified"] and r["alpha"] == a for r in per_site_rows):
-            op_alpha = a
-            break
-    sub = [r for r in per_site_rows
-           if r["alpha"] == op_alpha and r["certified"]] if op_alpha else []
-    if sub:
-        sizes = [r["n_target"] for r in sub]
-        errs = [_num(r["answered_err_rate"]) for r in sub]
-        covs = [_num(r["coverage"]) for r in sub]
-        ax[0].scatter(sizes, errs, color=EICU_PALETTE[0], s=18)
-        ax[0].axhline(op_alpha, color="crimson", ls="--",
-                      label=f"alpha={op_alpha}")
-        ax[0].set_xscale("log")
-        ax[0].legend(fontsize=8)
-        ax[1].scatter(sizes, covs, color=EICU_PALETTE[3], s=18)
-        ax[1].set_xscale("log")
-    else:
-        for a_ in ax:
-            a_.text(0.5, 0.5, "no per-hospital certificates", ha="center",
-                    va="center", color="dimgray", transform=a_.transAxes)
-    ax[0].set_title("eICU per-hospital answered error at the operative rung")
-    ax[0].set_xlabel("hospital pool size (records)")
-    ax[0].set_ylabel("answered error rate")
-    ax[1].set_title("eICU per-hospital coverage")
-    ax[1].set_xlabel("hospital pool size (records)")
-    ax[1].set_ylabel("coverage")
-    fig.tight_layout()
-    fig.savefig(os.path.join(out, f"{EICU_OUT_PREFIX}_per_site.png"), dpi=110)
-    plt.close(fig)
-    _say(verbose, f"wrote {EICU_OUT_PREFIX}_pooled.png and "
-                  f"{EICU_OUT_PREFIX}_per_site.png")
+    _say(verbose, f"wrote {EICU_OUT_PREFIX}_pooled.png")
     _reliability_figure(out, panel_payloads, verbose)
 
 
@@ -1538,7 +1510,7 @@ def _per_site_summary(per_site_rows, *, arm):
            "n_pool_too_small": len(too_small),
            "min_answerable": MIN_ANSWERABLE,
            "reason_column": (
-               "EICU_per_site.csv 'reason' carries, in order of precedence: "
+               "The private per-hospital table's 'reason' carries, in order of precedence: "
                "the STRUCTURAL gate ('pool-too-small' / "
                "'insufficient-clusters'), else the rung's per-mode decline "
                "reasons, else -- on a CERTIFIED row -- the modes that did not "
@@ -1894,7 +1866,11 @@ def _subgroup_summary(rows, *, arm):
             apos = [r["answered_pos_rate"] for r in sub
                     if r["answered_pos_rate"] is not None]
             levels[level] = dict(
-                n_mean=round(float(np.mean([r["n"] for r in sub])), 1),
+                # with a count of 1 to 10 among the re-splits the mean would
+                # give it away (SPEC "Public-release rule")
+                n_mean=(None if any(0 < r["n"] < release_rule.MIN_COUNT
+                                    for r in sub) else
+                        round(float(np.mean([r["n"] for r in sub])), 1)),
                 n_replicates=len(sub),
                 coverage_mean=round(float(np.mean(cov)), 4) if cov else None,
                 coverage_min=round(float(np.min(cov)), 4) if cov else None,
@@ -2137,7 +2113,7 @@ def _write_artifacts(out, *, data_dir, arm, replicates, quick, verbose,
                      bbse_rows, abstention, leak_rows, panel_payloads,
                      panel_curve_rows, subgroup_rows, faith_rows,
                      faith_scalars, certificate, warnings, los_rows=None,
-                     coef_ranks=None):
+                     coef_ranks=None, private_out=None):
     """Tables, diagnostics, certificate, panel artifacts, figures, summary.
 
     The write half of run_certification, split out at the author's own comment
@@ -2145,28 +2121,37 @@ def _write_artifacts(out, *, data_dir, arm, replicates, quick, verbose,
     summary payload run_certification returns."""
     # ---- tables ----------------------------------------------------------
     _write_table(os.path.join(out, f"{EICU_OUT_PREFIX}_attrition.csv"),
-                 attrition_rows,
+                 release_rule.mask_table(attrition_rows),
                  ["step", "n_stays", "n_sites", "n_positive", "prevalence",
                   "arm"], "EICU_attrition.csv")
     _write_table(os.path.join(out, f"{EICU_OUT_PREFIX}_pooled.csv"),
-                 pooled_rows,
+                 release_rule.mask_table(pooled_rows),
                  ["replicate", "arm", "alpha", "certified", "tau", "tau_idx",
                   "deploy_mode", "modes", "coverage", "n_target", "n_answered",
                   "answered_err_rate", "rm_fresh", "rm_exceed",
                   "per_site_exceed_frac", "hard", "n_cal_carrying",
                   "head_auc_oos", "head_auc_ablated", "ablation_drop",
                   "leak_alarm", "decline_reason"], "EICU_pooled.csv")
-    _write_table(os.path.join(out, f"{EICU_OUT_PREFIX}_per_site.csv"),
-                 per_site_rows,
-                 ["replicate", "arm", "site", "alpha", "n_target", "reason",
-                  "certified", "tau", "coverage", "n_answered",
-                  "answered_err_rate", "hard", "numbedscategory",
-                  "teachingstatus", "region", "aps_coverage", "apv_coverage",
-                  # appended 2026-09-04; the columns before it are frozen
-                  "share_75plus"],
-                 "EICU_per_site.csv")
+    # One row per hospital stays on this computer; its grouped summary is what
+    # may be released (SPEC "Public-release rule").
+    if private_out:
+        os.makedirs(private_out, exist_ok=True)
+        _write_table(os.path.join(private_out,
+                                  f"{EICU_OUT_PREFIX}_per_site.csv"),
+                     per_site_rows,
+                     ["replicate", "arm", "site", "alpha", "n_target",
+                      "reason", "certified", "tau", "coverage", "n_answered",
+                      "answered_err_rate", "hard", "numbedscategory",
+                      "teachingstatus", "region", "aps_coverage",
+                      "apv_coverage",
+                      # appended 2026-09-04; the columns before it are frozen
+                      "share_75plus"],
+                     "EICU_per_site.csv")
+    _write_json(os.path.join(out, f"{EICU_OUT_PREFIX}_hospital_summary.json"),
+                release_rule.hospital_summary(per_site_rows),
+                "EICU_hospital_summary.json", per_item_keys=("outcomes",))
     _write_table(os.path.join(out, f"{EICU_OUT_PREFIX}_comparator.csv"),
-                 comparator_rows,
+                 release_rule.mask_table(comparator_rows),
                  ["replicate", "alpha", "n_answered", "certgate_answered_err",
                   "apache_iva_brier_answered", "apache_iva_auc_answered",
                   "n_apache_available",
@@ -2264,14 +2249,14 @@ def _write_artifacts(out, *, data_dir, arm, replicates, quick, verbose,
     # only carrier that survives that. The repetition is the cost of the A6
     # discipline, not an oversight.
     _write_table(os.path.join(out, f"{EICU_OUT_PREFIX}_reliability.csv"),
-                 panel_curve_rows,
+                 release_rule.mask_table(panel_curve_rows),
                  ["post_hoc", "replicate", "arm"]
                  + list(rp.PANEL_RELIABILITY_FIELDS),
                  "EICU_reliability.csv")
     # Post-hoc subgroup rows: same leading-label discipline as the panel CSV
     # above (RP-9).
     _write_table(os.path.join(out, f"{EICU_OUT_PREFIX}_subgroups.csv"),
-                 subgroup_rows,
+                 release_rule.mask_subgroups(subgroup_rows),
                  ["post_hoc", "replicate", "arm", "dim", "level", "n",
                   "n_answered", "coverage", "answered_err_rate",
                   "answered_pos_rate", "declined_err_rate",
@@ -2285,7 +2270,7 @@ def _write_artifacts(out, *, data_dir, arm, replicates, quick, verbose,
                  "EICU_faithfulness.csv")
 
     if not quick:
-        _figures(out, pooled_rows, per_site_rows, panel_payloads, verbose)
+        _figures(out, pooled_rows, panel_payloads, verbose)
 
     # ---- summary payload --------------------------------------------------
     payload = {
@@ -2305,6 +2290,7 @@ def _write_artifacts(out, *, data_dir, arm, replicates, quick, verbose,
     _write_summary(out, _certification_blocks(payload), mode=(
         "QUICK" if quick else "FULL"), replicates=replicates, arm=arm,
         data_sha=_data_sha(data_dir))
+    release_rule.assert_releasable(out)
 
     fc = payload["pooled"]["failure_criteria"]
     for name in ("F-A", "F-B", "F-D", "F-E"):
@@ -2317,7 +2303,7 @@ def _write_artifacts(out, *, data_dir, arm, replicates, quick, verbose,
 
 
 def run_certification(data_dir, out, *, arm="primary", replicates=1,
-                      quick=False, verbose=True) -> dict:
+                      quick=False, verbose=True, private_out=None) -> dict:
     """Full certification run over `replicates` independent by-site re-splits.
 
     Everything below runs per replicate on ONE build_raw: re-reading a 200k-row
@@ -2656,7 +2642,8 @@ def run_certification(data_dir, out, *, arm="primary", replicates=1,
         panel_payloads=panel_payloads, panel_curve_rows=panel_curve_rows,
         subgroup_rows=subgroup_rows, faith_rows=faith_rows,
         faith_scalars=faith_scalars, certificate=certificate,
-        warnings=warnings, los_rows=los_rows, coef_ranks=coef_ranks)
+        warnings=warnings, los_rows=los_rows, coef_ranks=coef_ranks,
+        private_out=private_out)
 
 
 # ------------------------------------------------------- summary + driver ---
@@ -2703,12 +2690,15 @@ def _write_summary(out, blocks, *, mode, replicates, arm, data_sha):
     for name in EICU_SUMMARY_SECTIONS:
         payload = blocks.get(name)
         if payload is not None:
-            ready = _json_ready({"_run": stamp, **payload})
+            ready = release_rule.mask(_json_ready({"_run": stamp, **payload}))
             assert_aggregate_only(ready, f"EICU-SUMMARY.md::{name}")
             block = "```json\n" + json.dumps(ready, indent=2) + "\n```"
             lines.append(f"## {name}")
         elif name in preserved:
-            block = preserved[name]
+            block = re.sub(            # an older run may predate the rule
+                r"(```json\n)(.*?)(\n```)", lambda m: m[1] + json.dumps(
+                    release_rule.mask(json.loads(m[2])), indent=2) + m[3],
+                preserved[name], flags=re.S)
             lines.append(f"## {name} (preserved from an earlier run)")
         else:
             continue
@@ -2765,6 +2755,10 @@ def main(argv=None) -> dict:
                     help="output directory (aggregate artifacts only); "
                          "REQUIRED -- use a fresh directory, never "
                          "experiments/out/")
+    ap.add_argument("--private-out",
+                    help="also write the per-hospital table, "
+                         "EICU_per_site.csv, to this directory; never "
+                         "release or commit it")
     ap.add_argument("--arm", default=etl.EICU_ARMS[0],
                     choices=list(etl.EICU_ARMS),
                     help="cohort arm; apache-linked (day-1 window complete, "
@@ -2797,7 +2791,8 @@ def main(argv=None) -> dict:
         else:
             result = run_certification(args.data, args.out, arm=args.arm,
                                        replicates=args.replicates,
-                                       quick=args.quick)
+                                       quick=args.quick,
+                                       private_out=args.private_out)
     finally:
         blocks = (_preflight_blocks(result) if args.preflight
                   else _certification_blocks(result))
@@ -2827,6 +2822,7 @@ def main(argv=None) -> dict:
                     "EICU_provenance.json")
         _say(True, f"wrote {EICU_OUT_PREFIX}-SUMMARY.md and "
                    f"{EICU_OUT_PREFIX}_provenance.json to {args.out}")
+    release_rule.assert_releasable(args.out)
     return result
 
 

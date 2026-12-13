@@ -65,3 +65,6 @@ Aggregate-only, like every eICU artifact in this repository:
 stay used for the sub-24 h counts is a diagnostic side array on the cohort
 object (never a feature column, never written, never keyed by stay id);
 `unitdischargeoffset` remains a denylisted feature.
+
+**Note, 2026-12-12.** `EICU_per_site.csv` and `EICU_per_site.png` were removed and other files masked (see
+`../hospital-summary/README.md`). The 11 of 11 comparison above dates from before that.

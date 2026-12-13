@@ -1225,6 +1225,18 @@ integer AND the hand-verified replicate-0 2x2 reproduces (reason=self-check-fail
 rates and counts only — the panel bootstraps no sensitivity statistic, so this table carries
 NO intervals, and every emitted object leads with the panel's own POST_HOC label.
 
+**Public-release rule: `experiments/release_rule.py`** (2026-12-12). Author's decision: act as if PhysioNet
+does not allow hospital-level rows to be public. Nothing released may describe one hospital or a handful of
+patients: (1) no row, value or plotted point for a single hospital (no code, size, attribute or rate, no largest or
+smallest hospital value); (2) no count of 1 to 10 patients, nor one that the numbers beside it give by
+subtraction or multiplication; (3) no largest or smallest patient measurement. Counts of hospitals and statistics of
+a re-split's whole 24-hospital pool stay, including its counts of right and wrong predictions when one is 10 or less.
+Two exceptions: the malformed cell of amendment A6, and stays with unrecorded sex, which subtraction gives. The runner writes the per-hospital table
+only to `--private-out`, and releases `EICU_hospital_summary.json` in its place: the arm grouped into five size bands.
+The frozen `experiments/out*/` eICU files were masked once by `--apply` (files and hashes:
+`experiments/hospital-summary/README.md`); this is the one sanctioned change to them since release. No certified
+number changes. Enforced by `tests/test_release_rule.py`.
+
 **Companion: `experiments/boundary_level.py`** (post-hoc, 2026-12-12) → `experiments/boundary-level/`.
 Measures the level of the betting test with the null exactly at its boundary, `E[Z] = alpha`, where every
 certificate is wrong; the validity grid cannot show this because its true error sits far below 10%. Frozen
@@ -1979,7 +1991,7 @@ so a projection of `EICU_subgroups.csv` onto the five old dimensions is byte-ide
 frozen `experiments/out-subgroups/` file (gate 2 of the fix pass, `experiments/gate2_diff.py`).
 The same pass adds only APPENDED columns and keys elsewhere on the eICU path — `EICU_comparator.csv`
 (head and APACHE-IVa AUC/Brier on the whole pool and the answered set), `EICU_per_site.csv`
-(`share_75plus`), `EICU_diagnostics.json` (`los_under_24h`, `top_driver_coef_rank`), the
+(`share_75plus`; no longer released, see "Public-release rule"), `EICU_diagnostics.json` (`los_under_24h`, `top_driver_coef_rank`), the
 EICU-POOLED / EICU-PERSITE / EICU-COMPARATOR blocks, and the preflight `apache_absent_los`
 block (`n_lt_24h` / `frac_lt_24h` and a nested `los_window` sub-block for the whole cohort and
 its deaths) — none of which consumes an `_rng` draw or enters any certified quantity; the
