@@ -1,11 +1,12 @@
-"""Score the seven predictions made before the eICU data were read.
+"""Score the predictions and failure criteria set before the eICU data were read.
 
     python -m experiments.settle_predictions --out DIR
 
 The protocol (EICU-PROTOCOL.md, section 9) fixed the predictions; the data
 check copied them into EICU_preflight.json before any certificate existed. This
 script, written afterwards, scores each one clause by clause from the saved
-results and writes predictions.md, the basis of Table S6.
+results and writes predictions.md, the basis of Table S6. The failure criteria
+(section 10) are checked the same way.
 
 How a verdict is reached. A quantity that exists once per re-split is scored on
 the majority of the twenty. A prediction holds if every clause holds, fails if
@@ -142,9 +143,35 @@ def settle():
     return out
 
 
+def failure_criteria():
+    """[(criterion, when it fires, observed, fired)]"""
+    pooled = read_csv("out/EICU_pooled.csv")
+    issued = [r for r in pooled if r["certified"] == "True"]
+    loose = [r for r in issued if r["alpha"] == "0.1"]
+    above = sum(r["rm_exceed"] == "True" for r in loose)
+    answered = np.mean([float(r["coverage"]) for r in loose]) if loose else 0.0
+    auc = max(float(r["head_auc_oos"]) for r in pooled)
+    drop = max(float(r["ablation_drop"]) for r in pooled)
+    too_good = [r for r in issued if r["alpha"] == "0.05"
+                and float(r["coverage"]) > 0.90 and float(r["rm_fresh"]) < 0.01]
+    sites = int(read_csv("out/EICU_attrition.csv", step="primary-cohort")[0]
+                ["n_sites"])
+    return [
+        ("validity", "R_M above the 10% budget on more than 5% of certified "
+         "re-splits", f"{above} of {len(loose)}", above > 0.05 * len(loose)),
+        ("feasibility", "no budget certified, or fewer than 20% of stays "
+         "answered", f"10% on {len(loose)} of {N}; {answered:.3f} answered",
+         not loose or answered < 0.20),
+        ("leak", "AUC above 0.90 on calibration hospitals; more than 0.05 of it "
+         "lost without the missingness columns; or the 5% budget certified with "
+         "over 90% answered and R_M below 1%",
+         f"highest AUC {auc:.3f}; largest loss {drop:.4f}; {len(too_good)} such "
+         f"certificates", auc > 0.90 or drop > 0.05 or bool(too_good)),
+        ("population", "fewer than 200 hospitals", str(sites), sites < 200)]
+
+
 def report(settled):
-    wording = {p["id"]: p["prediction"] for p in
-               read_json("out/EICU_preflight.json")["predictions"]}
+    wording = read_json("out/EICU_preflight.json")["predictions"]
     lines = ["# The seven eICU predictions, scored", "",
              "Scored after the data were read, from the saved results. It "
              "changes no certified number.", ""]
@@ -154,7 +181,13 @@ def report(settled):
         lines += [f"| {c} | {want} | {got} | {'yes' if ok else 'no'} |"
                   for c, want, got, ok in rows]
         lines.append("")
-    lines += ["P2's quoted wording compares with the wrong simulation number: "
+    lines += ["## Failure criteria", "", "| Criterion | Fires when | Observed "
+              "| Fired |", "|---|---|---|---|"]
+    lines += [f"| {c} | {when} | {got} | {'yes' if fired else 'no'} |"
+              for c, when, got, fired in failure_criteria()]
+    lines += ["", "The remaining criterion, protocol integrity, is that the run "
+              "breaks no rule: run_eicu stops without writing a certificate if "
+              "it does.", "", "P2's quoted wording compares with the wrong simulation number: "
               "0.02 and 0.10 are rates of single hospitals clearly exceeding "
               "the budget. The matching share was 0.055 in the simulation. "
               "The protocol carries a dated erratum; the verdict is the same.",

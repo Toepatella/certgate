@@ -1,98 +1,148 @@
-"""The mock eICU data, and a full run on it (set CERTGATE_EICU=1)."""
+"""The eICU analysis, run on mock data.
+
+The small mock runs by default and is too small to certify. Set CERTGATE_EICU=1
+for a mock of eICU's size, and CERTGATE_EICU_LARGE=1 for one large enough to
+certify the 10% budget.
+"""
 
 import json
 import os
 
+import numpy as np
 import pytest
 
-from certgate.constants import MIN_CAL_CLUSTERS
+from certgate.constants import TAU_GRID
+from certgate.model import Head, fit_head
+from certgate.validate import from_raw
+from experiments import eicu_mock, release_rule, run_eicu
 from experiments import eicu_etl as etl
-from experiments import eicu_mock as mock
+from experiments.common import read_csv
 
-from _eicu_helpers import (TINY_SITES, TINY_STAYS, _assert_honest, _gz_hashes, _run_eicu)
+
+def run_on_mock(folder, *size):
+    data, out = str(folder / "mock"), str(folder / "out")
+    eicu_mock.main(["--out", data, *size])
+    run_eicu.main(["--data", data, "--out", out, "--no-reference-check",
+                   "--private-out", str(folder / "private")])
+    return out
 
 
 @pytest.fixture(scope="module")
-def mock_tiny(tmp_path_factory):
-    """Two byte-identical runs plus a --tables projection, same seed."""
-    base = tmp_path_factory.mktemp("eicu_tiny")
-    cfgs = {}
-    for key, tables in (("a", None), ("b", None),
-                        ("subset", ["patient", "hospital"])):
-        out = str(base / key)
-        kw = dict(stays=TINY_STAYS, sites=TINY_SITES, signal=False, out=out)
-        if tables is not None:
-            kw["tables"] = tables
-        mock.generate(mock.MockConfig(**kw))
-        cfgs[key] = out
-    return cfgs
+def small(tmp_path_factory):
+    return run_on_mock(tmp_path_factory.mktemp("small"))
 
 
-def test_mock_is_byte_deterministic(mock_tiny):
-    """Two runs at the same seed give byte-identical .csv.gz files."""
-    ha, hb = _gz_hashes(mock_tiny["a"]), _gz_hashes(mock_tiny["b"])
-    assert ha, "no .csv.gz files written"
-    assert ha == hb
+def test_a_small_data_set_is_refused_not_certified(small):
+    assert [r["certified"] for r in read_csv(small + "/EICU_pooled.csv")] \
+        == ["False", "False"]
+    with open(small + "/EICU_certificate.json", encoding="utf-8") as fh:
+        doc = json.load(fh)
+    assert doc["operative"] is None and doc["n_answered"] == 0
 
 
-def test_mock_level_tuples_match_the_etl_tuples():
-    """eicu_mock cannot import eicu_etl, so its level tuples are pinned."""
-    for suffix in ("GENDER", "ETHNICITY", "ADMITSOURCE", "UNITTYPE",
-                   "UNITSTAYTYPE"):
-        assert (getattr(mock, f"EICU_MOCK_LEVELS_{suffix}")
-                == getattr(etl, f"EICU_LEVELS_{suffix}")), suffix
+def test_nothing_about_one_hospital_is_written(small):
+    release_rule.assert_releasable(small)
+    for name in os.listdir(small):
+        with open(os.path.join(small, name), encoding="utf-8") as fh:
+            assert "hosp-" not in fh.read(), name
 
 
-@pytest.mark.skipif(os.environ.get("CERTGATE_EICU") != "1",
-                    reason="full-scale eICU mock arm; set CERTGATE_EICU=1")
-def test_full_scale_mock_reaches_an_honest_outcome(tmp_path):
-    """The real eICU scale: 208 hospitals, 200,859 unit stays, ~35 MB of gzip."""
-    out = str(tmp_path / "eicu_full")
-    manifest = mock.generate(mock.MockConfig(stays=mock.EICU_MOCK_FULL_STAYS,
-                                             sites=mock.EICU_MOCK_FULL_SITES,
-                                             out=out))
-    assert manifest["sites"] == mock.EICU_MOCK_FULL_SITES == 208
-    assert manifest["stays_requested"] == mock.EICU_MOCK_FULL_STAYS == 200859
-
-    rep, ctx = _run_eicu(out)
-    outcome = _assert_honest(rep, ctx)
-    assert outcome in ("certified", "declined")
-    assert rep["diagnostic"]["n_cal_carrying"] >= MIN_CAL_CLUSTERS
-    assert len(ctx["sets"]["cal"]) == 75           # 208 - 24 = 184 -> 73/36/75
-
-    # the report round-trips to JSON with the stable shapes: str(0.10) is "0.1"
-    ser = json.dumps({k: v for k, v in rep["diagnostic"].items()
-                      if k not in ("abstention_profile", "composition")},
-                     default=str)
-    assert json.loads(ser)["feasibility"].keys() == {"0.05", "0.1"}
-
-    bd = rep["diagnostic"]["bbse"]
-    assert bd is None or bd["n_target_sites"] in (None,
-                                                  etl.EICU_N_TARGET_SITES)
+@pytest.mark.skipif(not os.environ.get("CERTGATE_EICU"),
+                    reason="about 5 minutes; set CERTGATE_EICU=1")
+def test_a_mock_of_eicu_size(tmp_path):
+    out = run_on_mock(tmp_path, "--stays", "200859", "--sites", "208")
+    assert [r["certified"] for r in read_csv(out + "/EICU_pooled.csv")] \
+        == ["False", "False"]
 
 
-@pytest.mark.skipif(os.environ.get("CERTGATE_EICU_LARGE") != "1",
-                    reason="large-site eICU mock arm; set CERTGATE_EICU_LARGE=1")
-def test_large_mock_reaches_the_certified_branch():
-    """margin_floor scales as 1/n_carrying."""
-    import tempfile
-    from certgate.certify import margin_floor
-    from certgate.constants import DELTA
+@pytest.mark.skipif(not os.environ.get("CERTGATE_EICU_LARGE"),
+                    reason="about 3 minutes; set CERTGATE_EICU_LARGE=1")
+def test_a_larger_mock_certifies_the_ten_percent_budget(tmp_path):
+    out = run_on_mock(tmp_path, "--stays", "90000", "--sites", "900")
+    strict, loose = read_csv(out + "/EICU_pooled.csv")
+    assert strict["certified"] == "False" and loose["certified"] == "True"
+    assert float(loose["rm_fresh"]) <= 0.10
+    assert read_csv(out + "/EICU_subgroups.csv")
 
-    # the arithmetic the claim rests on
-    assert margin_floor(63, DELTA, 0.10) > 0.0354     # record-unit floor arithmetic only
-    assert margin_floor(75, DELTA, 0.10) > 0.0354     # record-unit floor arithmetic only
-    assert margin_floor(77, DELTA, 0.10) < 0.0354     # record-unit floor arithmetic only
-    # the atom-unit crossing: record-unit margin times the mean atom weight
-    assert min(n for n in range(50, 400)
-               if margin_floor(n, DELTA, 0.10) < 0.5679 * 0.035434) == 134
 
-    with tempfile.TemporaryDirectory() as tmp:
-        out = os.path.join(tmp, "eicu_large")
-        mock.generate(mock.MockConfig(stays=90000, sites=900, out=out))
-        rep, ctx = _run_eicu(out)
-        outcome = _assert_honest(rep, ctx)
-        assert outcome in ("certified", "declined")
-        assert rep["diagnostic"]["n_cal_carrying"] > 134, (
-            "this arm is pointless unless it clears the atom-unit crossing "
-            "(about 134 calibration clusters at this size)")
+def test_mock_data_are_the_same_every_time(tmp_path):
+    for d in "ab":
+        eicu_mock.main(["--out", str(tmp_path / d), "--stays", "2000",
+                        "--sites", "150"])
+    for name in sorted(os.listdir(tmp_path / "a")):
+        if name.endswith(".gz"):
+            assert (tmp_path / "a" / name).read_bytes() \
+                == (tmp_path / "b" / name).read_bytes()
+
+
+def test_the_mock_uses_the_loaders_levels_and_minimum():
+    mock = {k.removeprefix("EICU_MOCK_LEVELS_"): v
+            for k, v in vars(eicu_mock).items() if "LEVELS_" in k}
+    for name, levels in etl.CATEGORIES.items():
+        short = name.upper().replace("HOSPITAL", "").replace("UNITADMIT", "ADMIT")
+        assert mock[short] == levels, name
+    assert eicu_mock.EICU_MOCK_MIN_TOTAL_SITES == etl.MIN_HOSPITALS
+
+
+def pool(x, died=None):
+    class Pool:
+        pass
+    p = Pool()
+    p.x, p.n = x, len(x)
+    p.y = np.zeros(len(x), bool) if died is None else died
+    return p
+
+
+def test_scoring_uses_the_exact_threshold():
+    """0.83 on the grid is stored as 0.8300000000000001, so a score of exactly
+    0.83 is deferred. A rounded threshold would answer it."""
+    tau = float(TAU_GRID[14])
+    head = Head(coef=np.ones(1), intercept=0.0, mu=np.zeros(1), sd=np.ones(1))
+    report = dict(reason=None, certified=[dict(
+        alpha=0.1, status="certified", tau=tau, mode_outcomes={})])
+    x = np.array([[1.585627263740381], [3.0], [0.1]])
+    assert round(tau, 6) == 0.83 and head.score(x)[0] == 0.83
+    got = run_eicu.outcome(head, report, 0.1, pool(x, x[:, 0] > 1))
+    assert got["n_answered"] == 1 and got["tau"] == tau
+
+
+def test_subgroups_use_recorded_ages_and_leave_small_cells_blank():
+    x = np.zeros((330, len(etl.FEATURES)))
+    col = etl.FEATURES.index
+    x[:, col("age")] = np.repeat([30.0, 50.0, 80.0], [150, 150, 30])
+    x[:10, col("age__missing")] = 1.0                    # filled with a mean
+    x[:, col("gender=Female")] = 1.0
+
+    class Model:
+        def predict(self, x):
+            return np.zeros(len(x), bool)
+    answered = np.arange(330) % 5 > 0
+    rows = {(r["dim"], r["level"]): r for r in run_eicu.subgroup_rows(
+        Model(), pool(x, np.arange(330) % 10 == 1), answered)}
+    young, old = rows["age_band", "18-44"], rows["age_band", "75+"]
+    assert (young["n"], young["n_answered"]) == (140, 112)
+    assert young["answered_err_rate"] == 0.125
+    assert young["declined_err_rate"] is None             # 28 deferred
+    assert old["n"] == 30 and old["status"] == "suppressed-below-floor"
+    assert old["answered_err_rate"] is None
+
+
+def test_the_leak_check_sees_a_missingness_column_that_tracks_death():
+    """Without the missingness columns the model loses what the leak gave it."""
+    rng = np.random.default_rng(1)
+
+    def made_up(prefix):
+        died = rng.random(4000) < 0.2
+        x = rng.normal(0.0, 1.0, (4000, len(etl.FEATURES)))
+        x[:, etl.FEATURES.index("aps_ph__missing")] = died ^ (rng.random(4000) < 0.1)
+        return from_raw(x, died, True, [f"{prefix}{i % 40}" for i in range(4000)])
+    train, cal = made_up("a"), made_up("b")
+    with_leak = etl.auc(fit_head(train).predict_proba(cal.x), cal.y)
+    assert with_leak - run_eicu.auc_without_missingness(train, cal) > 0.05
+
+
+@pytest.mark.parametrize("doc", [
+    {"rows": [{"stay_id": 4}]}, {"risk": [0.1] * 513}, {"a": {"x": [1.0]}}])
+def test_patient_level_output_is_refused(tmp_path, doc):
+    with pytest.raises(SystemExit, match="patient-level"):
+        release_rule.write_json(str(tmp_path / "EICU_x.json"), doc)

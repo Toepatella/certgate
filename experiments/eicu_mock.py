@@ -11,8 +11,7 @@ generator parameter, so this file ships freely and the extract never has to.
 
 Its job is to be hostile in exactly the ways eICU is hostile, so that
 experiments/eicu_etl.py meets the traps before the credentialed download
-exists. Each planted wart is a named, testable contract (W1-W16 below), and
-tests/test_eicu_mock.py and tests/test_eicu_etl.py assert them one by one.
+exists. The planted oddities:
 
   W1  age is VARCHAR with the literal ceiling token '> 89' (note the space)
       and blanks; a naive int(age) raises. Kept, not dropped (protocol A.5.1).
@@ -99,7 +98,6 @@ from dataclasses import dataclass, field
 # ---------------------------------------------------------------------------
 # Generator parameters. These live at the top of the generator; protocol
 # constants live at the top of eicu_etl.py.
-# Pinned literally by tests/test_constants.py::test_eicu_mock_constants_pinned.
 
 EICU_MOCK_SEED = 20260801
 EICU_MOCK_SMALL_SITES = 180
@@ -132,10 +130,8 @@ EICU_MOCK_TABLES = ("patient", "hospital", "apacheApsVar",
                     "apachePredVar", "apachePatientResult")
 EICU_MOCK_HEADER_CASES = ("camel", "lower")
 
-# Mirrors eicu_etl.EICU_MIN_TOTAL_SITES. Duplicated for the same reason the
-# level tuples below are: importing eicu_etl would pull numpy into a
-# stdlib-only module. tests/test_constants.py::test_eicu_mock_constants_pinned
-# pins the duplication.
+# The same value as eicu_etl.MIN_HOSPITALS, written out because this file uses the
+# standard library only. tests/test_eicu_mock.py compares the two.
 EICU_MOCK_MIN_TOTAL_SITES = 149
 
 # Secondary rates, all generator parameters (not protocol).
@@ -150,10 +146,7 @@ EICU_MOCK_PRED_UNAVAILABLE_RATE = 0.09     # predictedhospitalmortality == '-1'
 EICU_MOCK_RECENT_PID_POOL = 512            # bounded pool backing W14
 
 # --- categorical level tuples ---------------------------------------------
-# A deliberate, tested duplication of eicu_etl's EICU_LEVELS_*. Importing them
-# would pull numpy into this stdlib-only module, so
-# tests/test_eicu_mock.py::test_mock_level_tuples_match_the_etl_tuples asserts
-# the two copies are equal.
+# The same levels as eicu_etl.CATEGORIES; tests/test_eicu_mock.py compares them.
 # The terminal "OTHER" entry is the ETL's drift bucket, never a raw value --
 # this generator never emits it.
 

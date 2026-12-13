@@ -24,6 +24,7 @@ from decimal import ROUND_HALF_UP, Decimal
 import numpy as np
 
 from certgate.certify import margin_floor
+from experiments.eicu_etl import MISSINGNESS
 from experiments.common import HERE, exact_interval, read_csv, read_json
 from experiments.label_shift_intervals import population_prevalence
 
@@ -342,7 +343,7 @@ def subgroups(unmasked):
 
 def model_performance():
     print("Model performance, Table S5")
-    runs = read_csv("out/EICU_comparator.csv", alpha="0.1")
+    runs = read_csv("out/EICU_comparator.csv")
     pooled = read_csv("out/EICU_pooled.csv", alpha="0.1")
     panels = read_json("out/EICU_reliability_panel.json")["panels"]
 
@@ -401,8 +402,7 @@ def screens():
     check("largest AUC cost of the missingness columns",
           column(pooled, "ablation_drop").max(), "0.0063")
     diag = read_json("out/EICU_diagnostics.json")
-    check("missingness and presence columns",
-          diag["leak_probe"][0]["n_ablated_columns"], "49")
+    check("missingness and presence columns", len(MISSINGNESS), "49")
     check("predictors", diag["outcome_screen"]["n_features"], "161")
     assert diag["outcome_screen"]["n_flagged"] == 0
     timing = diag["outcome_screen"]["timing_unverified_auc"].values()

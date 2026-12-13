@@ -136,10 +136,11 @@ def test_released_subgroups_give_no_small_count_by_arithmetic():
         groups.setdefault((r["replicate"], r["dim"]), []).append(r)
         if r["n"] and r["n_answered"]:
             assert not 0 < int(r["n"]) - int(r["n_answered"]) <= 10, r
-            for k in ("answered_err_rate", "answered_pos_rate"):
+            deferred = int(r["n"]) - int(r["n_answered"])
+            for k, n in (("answered_err_rate", int(r["n_answered"])),
+                         ("declined_err_rate", deferred)):
                 if r[k] not in ("", "masked"):
-                    assert not 0 < round(float(r[k])
-                                         * int(r["n_answered"])) <= 10, r
+                    assert not 0 < round(float(r[k]) * n) <= 10, r
     for (rep, dim), grp in groups.items():
         if dim == "gender":                      # the declared exception
             continue
