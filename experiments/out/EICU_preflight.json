@@ -1,5 +1,5 @@
 {
-  "data_dir": "./eicu-extract",
+  "data_dir": "eicu-extract",
   "tables": {
     "patient": {
       "path": "patient.csv.gz",
@@ -2226,7 +2226,9 @@
       "median": 27.766666666666666,
       "q3": 52.891666666666666,
       "max": null,
-      "mean": 42.977821939586654
+      "mean": 42.977821939586654,
+      "n_lt_24h": 3055,
+      "frac_lt_24h": 0.441538
     },
     "aps_present": {
       "n": 157403,
@@ -2235,7 +2237,9 @@
       "median": 40.7,
       "q3": 73.68333333333334,
       "max": null,
-      "mean": 67.85701447875834
+      "mean": 67.85701447875834,
+      "n_lt_24h": 46301,
+      "frac_lt_24h": 0.294156
     },
     "aps_absent_positive": {
       "n": 318,
@@ -2244,9 +2248,38 @@
       "median": 28.675,
       "q3": 62.262499999999996,
       "max": null,
-      "mean": 60.87945492662473
+      "mean": 60.87945492662473,
+      "n_lt_24h": 147,
+      "frac_lt_24h": 0.462264
     },
-    "n_los_unavailable": 0
+    "n_los_unavailable": 0,
+    "los_window": {
+      "threshold_hours": 24.0,
+      "what": "stays whose unitdischargeoffset falls below the hour-24 prediction time; the head is a retrospective day-1 instrument for them (no real-time answer could exist), and the cohort keeps them",
+      "cohort": {
+        "n": 164322,
+        "min": null,
+        "q1": 21.7,
+        "median": 40.25,
+        "q3": 72.8,
+        "max": null,
+        "mean": 66.80944243619236,
+        "n_lt_24h": 49356,
+        "frac_lt_24h": 0.300361
+      },
+      "deaths": {
+        "n": 14603,
+        "min": null,
+        "q1": 18.95,
+        "median": 49.71666666666667,
+        "q3": 116.35833333333332,
+        "max": null,
+        "mean": 94.99677805930288,
+        "n_lt_24h": 4463,
+        "frac_lt_24h": 0.305622
+      },
+      "n_negative_offset_cohort": "<=10"
+    }
   },
   "unparseable_tokens": {
     "apacheApsVar": {},
