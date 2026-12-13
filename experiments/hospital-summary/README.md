@@ -58,3 +58,17 @@ with LF line endings.
 | `out-subgroups/EICU_per_site.png` | `2fc75bdcd01a7481` | removed | |
 | `out-subgroups/EICU_subgroups.csv` | `c29dce247bcfaefd` | masked | `e87686b9b01d2bc6` |
 | `out-timing/EICU_preflight.json` | `83c8a4725904f0ff` | masked | `4bceb9698aa5b4c7` |
+
+## Commit IDs
+
+The public history was rewritten to remove the same data from old commits. The protocol commit `9f25b49` precedes the
+data and keeps its ID. Later commits have new ones, so an ID quoted in a file, and the `git_sha` in a `_run` stamp, may
+be an old one. Those quoted in the documents:
+
+| Quoted | In the public history |
+|---|---|
+| `219d704` | `b431a82` |
+| `9419e10` | `a91c6e3` |
+| `97fa990` | `dd57158` |
+| `ea08c9f` | `bba8b4b` |
+| `da0b5c6` | `593322f` |
