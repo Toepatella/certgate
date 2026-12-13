@@ -264,7 +264,7 @@ def fig_s2():
     lo, hi = (np.array([r["ci"]["brier_difference"][end] for r in brier])
               for end in ("lo", "hi"))
     check("panels, intervals",
-          (len(panels), sum(r["ci_status"] == "ok" for r in brier)), (20, 20))
+          (len(panels), sum(r["ci"]["brier_difference"] is not None for r in brier)), (20, 20))
     check("published split, stays with APACHE-IVa", brier[0]["n_available"], 10404)
     check("published split, Brier difference", diff[0], "0.000975")
     check("published split, lower limit", lo[0], "0.000136")

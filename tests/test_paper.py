@@ -4,7 +4,7 @@ import pytest
 
 from experiments import label_shift_intervals, paper_numbers
 from experiments.common import output_dir, read_csv
-from experiments.settle_predictions import settle
+from experiments.settle_predictions import failure_criteria, settle
 
 
 def test_every_printed_number_matches_the_saved_results(capsys):
@@ -16,6 +16,10 @@ def test_the_verdicts_on_the_predictions():
     assert {k: v for k, (v, _) in settle().items()} == dict(
         P1="held", P2="failed", P3="held", P4="failed", P5="failed", P6="held",
         P7="held in part")
+
+
+def test_no_failure_criterion_fired():
+    assert not [c for c in failure_criteria() if c[-1]]
 
 
 def test_the_interval_check_regenerates_saved_fits(tmp_path):

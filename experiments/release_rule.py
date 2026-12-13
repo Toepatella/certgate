@@ -43,6 +43,8 @@ import re
 
 import numpy as np
 
+from experiments.common import write_csv
+
 EXP_DIR = os.path.dirname(os.path.abspath(__file__))
 MIN_COUNT = 11                       # the smallest patient count that is printed
 MIN_HOSPITALS = 10                   # fewest hospitals a band needs for quantiles
@@ -260,6 +262,53 @@ def mask_subgroups(rows):
                 low = min(shown, key=lambda r: _int(r[col]))
                 low.update({"n_answered": "", "coverage": "", col: ""})
     return out
+
+
+# ---- writing ----------------------------------------------------------------
+
+MAX_LENGTH = 512                     # a longer list must be one value per patient
+FORBIDDEN = {"stay_id", "patient_id", "admission_id", "x", "y", "died",
+             "site_id", "hospital", "answered_mask", "apache_iva"}
+
+
+def assert_aggregate_only(obj, where="output"):
+    """Refuse patient-level data: a forbidden key, or a list longer than 512."""
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k in FORBIDDEN:
+                raise SystemExit(f"{where} holds patient-level data: {k}")
+            assert_aggregate_only(v, f"{where}/{k}")
+    elif isinstance(obj, (list, tuple, np.ndarray)):
+        if len(obj) > MAX_LENGTH:
+            raise SystemExit(f"{where} holds a list of {len(obj)} values, "
+                             f"which may be patient-level data")
+        for v in obj:
+            assert_aggregate_only(v, where)
+
+
+def _plain(obj):
+    """Plain Python values for JSON; a missing number becomes null."""
+    if isinstance(obj, dict):
+        return {str(k): _plain(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple, np.ndarray)):
+        return [_plain(v) for v in obj]
+    if isinstance(obj, np.generic):
+        obj = obj.item()
+    return None if isinstance(obj, float) and not np.isfinite(obj) else obj
+
+
+def write_json(path, doc):
+    assert_aggregate_only(doc, os.path.basename(path))
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(mask(_plain(doc)), fh, indent=2)
+        fh.write("\n")
+
+
+def write_table(path, rows, columns):
+    """One CSV, with counts of 1 to 10 patients blanked."""
+    for row in rows:
+        assert_aggregate_only(row, os.path.basename(path))
+    write_csv(path, mask_table(rows), columns)
 
 
 # ---- the released files ----------------------------------------------------

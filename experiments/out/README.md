@@ -14,16 +14,15 @@ that wrote them refuse to write here again.
 | `EICU_margin_exact.csv` | `eicu_margin` |
 | `predictions.md` | `settle_predictions` |
 
-**Added after the first run.** The certified run was made on 31 July 2026; a repeat on 10 August gave the same numbers,
-and `EICU_certificate.json` is from it. A third run on 5 September gave the same values and added fields, all post hoc: seven columns in `EICU_comparator.csv`
-from `head_auc_pool` on, the whole of `EICU_subgroups.csv`, `los_under_24h` and `top_driver_coef_rank` in
-`EICU_diagnostics.json`, and `los_window` in `EICU_preflight.json`.
+**History.** The certified run was made on 31 July 2026; a repeat on 10 August gave the same numbers, and
+`EICU_certificate.json` is from it. Added later, and post hoc: the calibration panel, `EICU_subgroups.csv`, the share of
+stays ending before hour 24 in `EICU_preflight.json`, and the scores in `EICU_comparator.csv` other than APACHE-IVa's
+among answered stays. In December 2026 the eICU code was rewritten to be shorter. The new code gives every value here
+exactly, over all 20 re-splits and in the sensitivity arm, and fields that the paper does not use were dropped.
 
 **Correction.** The share of deaths among answered stays that the label-shift mode implies was computed with the wrong
-prior until October 2026. `bbse_true_class` in `EICU_certificate.json` (0.0307 on the published split) and
-`bbse_implied_positive_fraction` in `EICU_diagnostics.json` still hold the old values. The right ones (0.0323 on the
-published split) are in `EICU_composition_corrected.csv`, and today's code gives them. No certified result and no
-number in the paper uses either.
+prior until October 2026. `bbse_true_class` in `EICU_certificate.json` still holds the old value, 0.0307. The right one is
+0.0323, and today's code gives it. No certified result and no number in the paper uses it.
 
 **Masked for privacy.** On 12 December 2026, hospital-level rows were removed and counts of 1 to 10 patients masked; the
 rule is at the top of `experiments/release_rule.py`. Some subgroup rates are masked too, so part of Table 3 can be

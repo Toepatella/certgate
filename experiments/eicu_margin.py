@@ -9,7 +9,7 @@ pooled records (margin_proxy here). Both are compared with the information
 floor, below which no valid test can be sure of certifying.
 
 Needs the credentialed eICU data. Takes about a minute and writes
-EICU_margin_exact.csv, one row per re-split and budget, hospital averages only.
+EICU_margin_exact.csv, one row per re-split and budget.
 """
 
 import argparse
@@ -19,9 +19,9 @@ from certgate.certify import influence_atoms, margin_floor
 from certgate.constants import ALPHA_LADDER, DELTA, M_INFLUENCE, TAU_GRID
 from certgate.model import fit_head
 from certgate.pipeline import _feasibility
-from experiments import eicu_etl as etl
+from experiments import eicu_etl
 from experiments.common import output_dir, write_csv
-from experiments.run_eicu import _build_cohorts
+from experiments.run_eicu import cohorts
 
 FIELDS = ["replicate", "alpha", "n_cal_carrying", "floor", "margin_atom",
           "margin_proxy", "ratio_atom", "ratio_proxy"]
@@ -52,17 +52,12 @@ def main(argv=None):
     ap.add_argument("--replicates", type=int, default=20)
     args = ap.parse_args(argv)
     out = output_dir(args.out)
-    x_raw, _, meta = etl.build_raw(args.data, arm="primary", verbose=False)
-    y_raw = etl.labels(meta)
-    site_raw = [str(s) for s in meta["site_raw"]]
+    data = eicu_etl.load(args.data)
     rows = []
     for r in range(args.replicates):
-        idx, _ = etl.site_split(site_raw, replicate=r)
-        x, _ = etl.impute(x_raw, idx["train"])
-        c = _build_cohorts(x, y_raw, site_raw, idx, "primary", r)
-        n_cal = int((c["cal"].site_sizes > 0).sum())
-        rows += [dict(replicate=r, **row)
-                 for row in margins(c["aux"], n_cal, fit_head(c["train"]))]
+        _, c = cohorts(data, r)
+        rows += [dict(replicate=r, **row) for row in
+                 margins(c["aux"], c["cal"].n_sites, fit_head(c["train"]))]
         print(f"re-split {r + 1} of {args.replicates} done", flush=True)
     write_csv(os.path.join(out, "EICU_margin_exact.csv"), rows, FIELDS)
 

@@ -63,4 +63,15 @@ Scored after the data were read, from the saved results. It changes no certified
 | hospitals in the cohort | 208 | 207 | no |
 | hospitals with APACHE results | at most 195 | 190 | yes |
 
+## Failure criteria
+
+| Criterion | Fires when | Observed | Fired |
+|---|---|---|---|
+| validity | R_M above the 10% budget on more than 5% of certified re-splits | 0 of 20 | no |
+| feasibility | no budget certified, or fewer than 20% of stays answered | 10% on 20 of 20; 0.890 answered | no |
+| leak | AUC above 0.90 on calibration hospitals; more than 0.05 of it lost without the missingness columns; or the 5% budget certified with over 90% answered and R_M below 1% | highest AUC 0.867; largest loss 0.0063; 0 such certificates | no |
+| population | fewer than 200 hospitals | 207 | no |
+
+The remaining criterion, protocol integrity, is that the run breaks no rule: run_eicu stops without writing a certificate if it does.
+
 P2's quoted wording compares with the wrong simulation number: 0.02 and 0.10 are rates of single hospitals clearly exceeding the budget. The matching share was 0.055 in the simulation. The protocol carries a dated erratum; the verdict is the same.

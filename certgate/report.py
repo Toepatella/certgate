@@ -320,34 +320,3 @@ def _partition(n_target, *, answered=0, below_tau=0,
     assert sum(part.values()) == int(n_target), \
         "decline partition must sum to n_target"
     return part
-
-
-def render_text(report: dict) -> str:
-    """The report as a few lines of text."""
-    lines = [f"=== target {report['target_label']} ==="]
-    if report.get("reason"):
-        lines.append(f"  [gate] {report['reason']} "
-                     f"(n_cal_carrying="
-                     f"{report['diagnostic'].get('n_cal_carrying')})")
-    for row in report["certified"]:
-        if row["status"] == "certified":
-            lines.append(
-                f"  [certified] alpha={row['alpha']:.2f}: tau={row['tau']:.3f} "
-                f"via {row['deploy_mode']} (modes {','.join(row['modes'])}, "
-                f"coverage {row['coverage']:.2f})")
-        else:
-            rs = ",".join(f"{m}:{r}" for m, r in row["reasons"].items())
-            lines.append(f"  [declined ] alpha={row['alpha']:.2f}: {rs}")
-    if report.get("estimated"):
-        e = report["estimated"]
-        lines.append(
-            f"  [estimated] record-pooled answered-set risk on S_cal "
-            f"({e['weighting']}-weighted) "
-            f"{e['point']:.4f} (95% cluster-bootstrap "
-            f"{e['ci95'][0]:.4f}-{e['ci95'][1]:.4f}, n_boot={e['n_boot']})")
-    d = report["diagnostic"]
-    lines.append(f"  [diagnostic] coverage {d['coverage']:.2f}, "
-                 f"n_cal_carrying {d['n_cal_carrying']}")
-    db = report["decline_partition"]
-    lines.append("  [partition] " + ", ".join(f"{k} {v}" for k, v in db.items()))
-    return "\n".join(lines)
