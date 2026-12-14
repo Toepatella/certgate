@@ -31,6 +31,7 @@ python -m experiments.paper_numbers        # checks the paper's numbers against 
 | `... run_eicu --data EXTRACT --arm apache-complete --replicates 20 --out OUT` | the sensitivity arm |
 | `python -m experiments.eicu_margin --data EXTRACT --out OUT` | the exact margins |
 | `python paper/make_submission.py` | the manuscript and supplement PDFs (needs pandoc and LaTeX) |
+| `python paper/make_plos.py --template DIR` | the PLOS ONE submission files (needs PLOS's LaTeX template in `DIR`) |
 
 Without access to eICU, `python -m experiments.eicu_mock --out MOCK` writes made-up data with the same tables, which `run_eicu --data MOCK --no-reference-check` accepts.
 

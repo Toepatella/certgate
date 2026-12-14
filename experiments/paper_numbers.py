@@ -279,7 +279,8 @@ def deferral():
 
 
 TABLE3_LEVELS = {
-    "Other or unknown": "Other/Unknown", "Step-Down Unit": "Step-Down Unit (SDU)"}
+    "Other or unknown": "Other/Unknown", "Step-Down Unit": "Step-Down Unit (SDU)",
+    "White": "Caucasian"}                          # eICU's own label
 TABLE3_DIMS = {"age band": "age_band", "sex": "gender", "ethnicity": "ethnicity",
                "admit source": "hospitaladmitsource",
                "APACHE day-1 row": "aps_present"}
