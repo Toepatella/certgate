@@ -1,6 +1,6 @@
 """Draw the paper's data figures at print size from the released result files.
 
-    python paper/figures-src/render_figures.py --out DIR
+    python paper/figures-src/render_figures.py --out DIR [--font Arial]
 
 Reads experiments/out/ and never writes there. Each figure is saved as a vector
 PDF and a 300 dpi PNG, at most 6.3 inches wide, to be placed at natural size.
@@ -558,7 +558,7 @@ FIGURES = {"Fig2": fig2, "Fig3": fig3, "Fig4": fig4, "FigS1": fig_s1,
            "FigS2": fig_s2, "FigS3": fig_s3, "FigS4": fig_s4, "FigS5": fig_s5}
 
 
-def render_all(outdir):
+def render_all(outdir, font=None):
     """Draw every figure into outdir; return {figure id: path of its PDF}."""
     outdir = Path(outdir).resolve()
     if outdir.is_relative_to(ROOT / "experiments"):
@@ -568,6 +568,11 @@ def render_all(outdir):
     with matplotlib.rc_context():
         matplotlib.rcdefaults()                      # ignore personal settings
         matplotlib.rcParams.update(STYLE)
+        if font:
+            matplotlib.rcParams.update({
+                "font.family": font, "mathtext.fontset": "custom",
+                "mathtext.rm": font, "mathtext.it": f"{font}:italic",
+                "mathtext.bf": f"{font}:bold"})
         for name, draw in FIGURES.items():
             fig = draw()
             paths[name] = outdir / f"{name}.pdf"
@@ -580,5 +585,7 @@ def render_all(outdir):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--out", required=True, help="directory to write into")
-    for name, path in render_all(parser.parse_args().out).items():
+    parser.add_argument("--font", help="lettering other than DejaVu Sans")
+    args = parser.parse_args()
+    for name, path in render_all(args.out, args.font).items():
         print(name, path)

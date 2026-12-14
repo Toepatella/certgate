@@ -6,6 +6,7 @@
 % refuse/defer path).
 \documentclass[tikz,border=10pt]{standalone}
 \usetikzlibrary{arrows.meta}
+\ifdefined\pipelinefont\pipelinefont\fi   % another lettering, set by make_plos.py
 \renewcommand{\familydefault}{\sfdefault}
 \begin{document}
 \begin{tikzpicture}[
